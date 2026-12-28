@@ -249,6 +249,14 @@ def define_platform(conf):
 			'_ALLOW_MSC_VER_MISMATCH',
 			'NO_X360_XDK'
 		])
+		if conf.env.COMPILER_CC != 'msvc':
+			conf.env.append_unique('DEFINES', [
+				'GNUC',
+				'NO_HOOK_MALLOC',
+				'_declspec=__declspec', # MinGW only knows the double underscore spelling
+				'NOMINMAX', # windows.h would otherwise define min/max before the C++ headers are seen
+				'_WIN32_WINNT=0x0601'
+			])
 	elif conf.env.DEST_OS == 'darwin':
 		conf.env.append_unique('DEFINES', [
 			'OSX=1', '_OSX=1',
@@ -266,7 +274,8 @@ def define_platform(conf):
 			'_DLL_EXT=.so'
 		])
 
-	if conf.env.DEST_OS != 'win32':
+	# the CRT allocator can't be replaced this way with GCC, MinGW included
+	if conf.env.DEST_OS != 'win32' or conf.env.COMPILER_CC != 'msvc':
 		conf.define('NO_MEMOVERRIDE_NEW_DELETE', 1)
 #		conf.define('NO_MALLOC_OVERRIDE', 1)
 
@@ -328,6 +337,10 @@ def options(opt):
 	if sys.platform == 'win32':
 		opt.load('msvc msdev msvs')
 	opt.load('reconfigure')
+
+def win32_libdir(cpu):
+	# MSVC reports 'amd64' where GCC reports 'x86_64', lib/win32 uses the former
+	return 'amd64' if cpu == 'x86_64' else cpu
 
 def check_deps(conf):
 	if conf.env.DEST_OS != 'win32':
@@ -417,7 +430,26 @@ def check_deps(conf):
 		conf.check(lib='android_support', uselib_store='ANDROID_SUPPORT')
 		conf.check(lib='opus', uselib_store='OPUS')
 
-	if conf.env.DEST_OS == 'win32':
+	if conf.env.DEST_OS == 'win32' and conf.env.COMPILER_CC != 'msvc':
+		# MinGW-w64 names the libraries without the 'lib' prefix
+		conf.check(lib='z', uselib_store='ZLIB', define_name='USE_ZLIB')
+		# same SDL2 as the MSVC build, installed next to the binaries by build()
+		# Named by full path: adding lib/win32 to the search path would also pick up the MSVC
+		# builds of libjpeg/libpng/libz that live there
+		sdl2 = os.path.abspath('.')+'/lib/win32/'+win32_libdir(conf.env.DEST_CPU)+'/SDL2.lib'
+		conf.check_cc(fragment='int main(void){return 0;}', ldflags=[sdl2], msg='Checking for library SDL2')
+		conf.env.LDFLAGS_SDL2 = [sdl2]
+		conf.check(lib='jpeg', uselib_store='JPEG', define_name='HAVE_JPEG')
+		conf.check(lib='png', uselib_store='PNG', define_name='HAVE_PNG')
+		# link these statically, so they don't have to be shipped as DLLs
+		for i in ['ZLIB', 'JPEG', 'PNG']:
+			conf.env['STLIB_' + i] = conf.env['LIB_' + i]
+			conf.env['LIB_' + i] = []
+		for i in ['d3dx9', 'd3d9', 'dsound', 'dxguid']:
+			conf.check(lib=i, uselib_store=i.upper())
+		if conf.options.OPUS:
+			conf.check(lib='opus', uselib_store='OPUS')
+	elif conf.env.DEST_OS == 'win32':
 		conf.check(lib='libz', uselib_store='ZLIB', define_name='USE_ZLIB')
 		# conf.check(lib='nvtc', uselib_store='NVTC')
 		# conf.check(lib='ati_compress_mt_vc10', uselib_store='ATI_COMPRESS_MT_VC10')
@@ -444,11 +476,15 @@ def configure(conf):
 	if conf.options.TARGET32:
 		conf.env.MSVC_TARGETS = ['x86']
 
-	if sys.platform == 'win32':
+	# MSVC-only tools. Skipped when another compiler is forced with --check-c-compiler (MinGW)
+	use_msvc_tools = sys.platform == 'win32' and (conf.options.check_c_compiler or 'msvc').split()[0] == 'msvc'
+	if use_msvc_tools:
 		conf.load('msvc_pdb_ext msdev msvs msvcdeps')
 	conf.load('subproject xcompile compiler_c compiler_cxx gccdeps gitversion clang_compilation_database strip_on_install_v2 waf_unit_test enforce_pic')
-	if conf.env.DEST_OS == 'win32' and conf.env.DEST_CPU == 'amd64':
+	if conf.env.DEST_OS == 'win32' and conf.env.DEST_CPU == 'amd64' and conf.env.COMPILER_CC == 'msvc':
 		conf.load('masm')
+	elif conf.env.DEST_OS == 'win32':
+		conf.load('winres')
 	elif conf.env.DEST_OS == 'darwin':
 		conf.load('mm_hook')
 
@@ -501,8 +537,13 @@ def configure(conf):
 	if conf.options.SANITIZE:
 		flags += ['-fsanitize=%s'%conf.options.SANITIZE, '-fno-sanitize=vptr']
 
+	mingw = conf.env.DEST_OS == 'win32' and conf.env.COMPILER_CC != 'msvc'
+
 	if conf.env.DEST_OS != 'win32':
 		flags += ['-pipe', '-fPIC', '-L'+os.path.abspath('.')+'/lib/'+conf.env.DEST_OS+'/'+conf.env.DEST_CPU+'/']
+	elif mingw:
+		# prebuilt lib/win32 and dx9sdk/lib are MSVC builds, MinGW uses its own import libraries
+		flags += ['-pipe']
 	if conf.env.COMPILER_CC != 'msvc':
 		flags += ['-pthread']
 
@@ -532,7 +573,7 @@ def configure(conf):
 	if conf.env.DEST_OS == 'freebsd':
 		linkflags += ['-lexecinfo']
 
-	if conf.env.DEST_OS != 'win32':
+	if conf.env.DEST_OS != 'win32' or mingw:
 		cflags += flags
 		linkflags += flags
 	else:
@@ -576,6 +617,18 @@ def configure(conf):
 	cxxflags = list(cflags)
 	if conf.env.DEST_OS != 'win32':
 		cxxflags += ['-std=c++11','-fpermissive']
+	elif mingw:
+		# same dialect as the GCC build on Linux, the codebase is not conforming C++
+		# gnu++ is needed for the MSVC style keywords MinGW provides
+		cxxflags += ['-std=gnu++11','-fpermissive', '-fms-extensions']
+		cflags += ['-fms-extensions']
+		# link the gcc runtime, winpthreads, zlib, libpng and libjpeg into each binary
+		# waf switches back to -Bdynamic for the libraries, the runtime ones need their own switches
+		linkflags += ['-static-libgcc', '-static-libstdc++']
+		# pull winpthreads in before the driver's own -lpthread, or every DLL imports libwinpthread-1.dll
+		conf.env.append_value('LDFLAGS', ['-Wl,-Bstatic,--whole-archive', '-lwinpthread', '-Wl,--no-whole-archive,-Bdynamic'])
+		cflags += ['-I'+os.path.abspath('.')+'/thirdparty/SDL']
+		cxxflags += ['-I'+os.path.abspath('.')+'/thirdparty/SDL']
 
 	if conf.env.COMPILER_CC == 'gcc':
 		conf.define('COMPILER_GCC', 1)
@@ -629,7 +682,8 @@ def build(bld):
 
 	if bld.env.DEST_OS in ['win32', 'android']:
 		sdl_name = 'SDL2.dll' if bld.env.DEST_OS == 'win32' else 'libSDL2.so'
-		sdl_path = os.path.join('lib', bld.env.DEST_OS, bld.env.DEST_CPU, sdl_name)
+		cpu = win32_libdir(bld.env.DEST_CPU) if bld.env.DEST_OS == 'win32' else bld.env.DEST_CPU
+		sdl_path = os.path.join('lib', bld.env.DEST_OS, cpu, sdl_name)
 		bld.install_files(bld.env.LIBDIR, [sdl_path])
 
 	if bld.env.DEST_OS == 'win32':

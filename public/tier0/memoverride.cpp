@@ -7,7 +7,8 @@
 //=============================================================================//
 
 
-#if !defined(STEAM) && !defined(NO_MALLOC_OVERRIDE)
+// MinGW: this replaces MSVC CRT internals, so the CRT allocator is left alone
+#if !defined(STEAM) && !defined(NO_MALLOC_OVERRIDE) && !defined(__MINGW32__)
 
 #undef PROTECTED_THINGS_ENABLE   // allow use of _vsnprintf
 

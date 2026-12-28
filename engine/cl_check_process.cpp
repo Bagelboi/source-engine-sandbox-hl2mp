@@ -47,6 +47,12 @@ typedef struct _HANDLE_INFORMATION
 
 } HANDLE_INFORMATION, *PHANDLE_INFORMATION;
 
+#ifdef __MINGW32__
+// winternl.h already declares a different layout under these names
+#define _SYSTEM_HANDLE_INFORMATION _VALVE_SYSTEM_HANDLE_INFORMATION
+#define SYSTEM_HANDLE_INFORMATION VALVE_SYSTEM_HANDLE_INFORMATION
+#define PSYSTEM_HANDLE_INFORMATION PVALVE_SYSTEM_HANDLE_INFORMATION
+#endif
 typedef struct _SYSTEM_HANDLE_INFORMATION
 {
 	ULONG HandleCount;
@@ -188,7 +194,8 @@ int CheckOtherInstancesWithEnumProcess( const char *thisProcessNameShort )
 		return CHECK_PROCESS_UNSUPPORTED;
 
 	typedef DWORD (WINAPI *GetProcessImageFileNameFn)(HANDLE, LPTSTR, DWORD);
-	GetProcessImageFileNameFn fn = (GetProcessImageFileNameFn)GetProcAddress( hInst,
+	GetProcessImageFileNameFn fn;
+	fn = (GetProcessImageFileNameFn)GetProcAddress( hInst,
 #ifdef  UNICODE
 		"GetProcessImageFileNameW");
 #else
@@ -279,7 +286,8 @@ int CheckOtherInstancesRunning( void )
 	if ( hInst )
 	{
 		typedef DWORD (WINAPI *GetProcessImageFileNameFn)(HANDLE, LPTSTR, DWORD);
-		GetProcessImageFileNameFn fn = (GetProcessImageFileNameFn)GetProcAddress( hInst,
+		GetProcessImageFileNameFn fn;
+		fn = (GetProcessImageFileNameFn)GetProcAddress( hInst,
 #ifdef  UNICODE
 			"GetProcessImageFileNameW");
 #else

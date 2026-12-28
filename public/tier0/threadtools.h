@@ -319,7 +319,7 @@ PLATFORM_INTERFACE void ThreadSetAffinity( ThreadHandle_t hThread, int nAffinity
 #error Every platform needs to define ThreadMemoryBarrier to at least prevent compiler reordering
 #endif
 
-#if defined( _LINUX ) || defined( _OSX ) || defined(PLATFORM_BSD)
+#if defined( _LINUX ) || defined( _OSX ) || defined(PLATFORM_BSD) || defined( __MINGW32__ )
 #define USE_INTRINSIC_INTERLOCKED
 // linux implementation
 inline int32 ThreadInterlockedIncrement( int32 volatile *p )
@@ -2153,7 +2153,7 @@ public:
 //
 //-----------------------------------------------------------------------------
 
-#ifdef MSVC
+#if defined( MSVC ) || defined( __MINGW32__ )
 typedef struct _RTL_CRITICAL_SECTION RTL_CRITICAL_SECTION;
 typedef RTL_CRITICAL_SECTION CRITICAL_SECTION;
 
@@ -2228,7 +2228,7 @@ inline void CThreadMutex::Unlock()
 
 inline void CThreadMutex::LockSilent()
 {
-	#ifdef MSVC
+	#if defined( MSVC ) || defined( __MINGW32__ )
 	EnterCriticalSection((CRITICAL_SECTION *)&m_CriticalSection);
 	#else
 	DebuggerBreak();	// should not be called - not defined for this platform/compiler!!!
@@ -2239,7 +2239,7 @@ inline void CThreadMutex::LockSilent()
 
 inline void CThreadMutex::UnlockSilent()
 {
-	#ifdef MSVC
+	#if defined( MSVC ) || defined( __MINGW32__ )
 	LeaveCriticalSection((CRITICAL_SECTION *)&m_CriticalSection);
 	#else
 	DebuggerBreak();	// should not be called - not defined for this platform/compiler!!!

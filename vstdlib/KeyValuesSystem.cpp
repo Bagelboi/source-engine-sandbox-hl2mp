@@ -414,3 +414,9 @@ void CKeyValuesSystem::DoInvalidateCache()
 	m_KeyValueCache.Purge();
 }
 
+
+#ifdef __MINGW32__
+// tier1 is built to import this function, and it is also linked into vstdlib itself.
+// GNU ld doesn't create the import pointer for a local symbol, so provide it.
+extern "C" void *__imp_KeyValuesSystem = (void *)&KeyValuesSystem;
+#endif

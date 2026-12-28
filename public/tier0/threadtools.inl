@@ -34,7 +34,7 @@ m_flags( 0 )
 
 INLINE_ON_PS3 CThread::~CThread()
 {
-#ifdef MSVC
+#if defined( MSVC ) || defined( __MINGW32__ )
 	if (m_hThread)
 #elif defined(POSIX) && !defined( _PS3 )
 	if ( m_threadId )

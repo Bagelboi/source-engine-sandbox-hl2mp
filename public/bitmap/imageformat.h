@@ -21,7 +21,11 @@ enum NormalDecodeMode_t
 };
 
 // Forward declaration
-#ifdef _WIN32
+#ifdef __MINGW32__
+// GCC can't forward declare an unscoped enum
+#include <windef.h>
+#include <d3d9types.h>
+#elif defined( _WIN32 )
 typedef enum _D3DFORMAT D3DFORMAT;
 #endif
 

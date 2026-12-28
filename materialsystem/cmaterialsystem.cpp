@@ -1717,6 +1717,12 @@ void CMaterialSystem::GenerateConfigFromConfigKeyValues( MaterialSystem_Config_t
 #endif // LINUX
 
 	WriteConfigurationInfoToConVars( bOverwriteCommandLineValues );
+#ifdef __MINGW32__
+	// mat_dxlevel starts at 0, and the next UpdateConfig() would clamp that to
+	// ABSOLUTE_MINIMUM_DXLEVEL (80) instead of the detected level. Only the DX9
+	// shaders are built, so DX8 leaves materials without a shader.
+	mat_dxlevel.SetValue( pConfig->dxSupportLevel );
+#endif
 	m_bGeneratedConfig = true;
 }
 

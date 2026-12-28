@@ -438,7 +438,7 @@ void Sys_Error_Internal( bool bMinidump, const char *error, va_list argsList )
 
 	if ( bMinidump && !Plat_IsInDebugSession() && !CommandLine()->FindParm( "-nominidumps") )
 	{
-#if defined( WIN32 )
+#if defined( WIN32 ) && defined( _MSC_VER )
 		// MiniDumpWrite() has problems capturing the calling thread's context 
 		// unless it is called with an exception context.  So fake an exception.
 		__try

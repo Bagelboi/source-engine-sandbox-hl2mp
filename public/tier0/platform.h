@@ -85,6 +85,10 @@
 #endif
 #include <new>
 
+#ifdef __MINGW32__
+#include <intrin.h>
+#endif
+
 // need this for memset
 #include <string.h>
 
@@ -501,7 +505,7 @@ typedef void * HINSTANCE;
 #endif  // __i386__
 
 // decls for aligning data
-#ifdef _WIN32
+#ifdef _MSC_VER
         #define DECL_ALIGN(x) __declspec(align(x))
 
 #elif GNUC
@@ -563,7 +567,7 @@ typedef void * HINSTANCE;
 //-----------------------------------------------------------------------------
 // Stack-based allocation related helpers
 //-----------------------------------------------------------------------------
-#if defined( GNUC )
+#if defined( GNUC ) && !defined( __MINGW32__ )
 	#define stackalloc( _size )		alloca( ALIGN_VALUE( _size, 16 ) )
 #if defined(_LINUX) || defined(PLATFORM_BSD)
 	#define mallocsize( _p )	( malloc_usable_size( _p ) )
@@ -670,6 +674,13 @@ typedef void * HINSTANCE;
 	// GCC 3.4.1 has a bug in supporting forced inline of templated functions
 	// this macro lets us not force inlining in that case
 	#define  FORCEINLINE_TEMPLATE		__forceinline
+	#ifdef __MINGW32__
+		// MinGW's __forceinline adds 'extern', which is invalid on class members
+		#undef FORCEINLINE
+		#undef FORCEINLINE_TEMPLATE
+		#define  FORCEINLINE			inline __attribute__ ((always_inline))
+		#define  FORCEINLINE_TEMPLATE	inline
+	#endif
 #elif defined( _X360 )
 	#define  STDCALL				__stdcall
 	#ifdef FORCEINLINE

@@ -4756,7 +4756,8 @@ CON_COMMAND_F( mat_texture_list_txlod_sync, "'reset' - resets all run-time chang
 	if ( args.ArgC() != 2 )
 		goto usage;
 
-	char const *szCmd = args.Arg( 1 );
+	char const *szCmd;
+	szCmd = args.Arg( 1 );
 	Msg( "mat_texture_list_txlod_sync %s...\n", szCmd );
 
 	if ( !stricmp( szCmd, "reset" ) )

@@ -18,7 +18,11 @@
 #include <windows.h>
 #include <zmouse.h>
 #include "xbox/xboxstubs.h"
+#ifdef __MINGW32__
+#include <xinput.h> // the DirectX SDK header needs MSVC annotations
+#else
 #include "../../dx9sdk/include/XInput.h"
+#endif
 #endif
 #endif
 

@@ -59,9 +59,14 @@ def build(bld):
 		'utlsymbol.cpp'
 	]
 
-	if bld.env.DEST_OS == 'win32':
+	if bld.env.DEST_OS == 'win32' and bld.env.COMPILER_CC == 'msvc':
 		source += [
 			'processor_detect.cpp',
+		]
+	elif bld.env.DEST_OS == 'win32':
+		# processor_detect.cpp is MSVC inline asm and SEH
+		source += [
+			'processor_detect_linux.cpp',
 		]
 	else:
 		source += [

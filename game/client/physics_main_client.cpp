@@ -334,7 +334,7 @@ void C_BaseEntity::PhysicsDispatchThink( BASEPTR thinkFunc )
 #endif
 			{
 #ifdef WIN32
-				Msg( "CLIENT:  %s(%s) thinking for %.02f ms!!!\n", GetClassname(), typeid(this).raw_name(), time );
+				Msg( "CLIENT:  %s(%s) thinking for %.02f ms!!!\n", GetClassname(), typeid(this).name(), time );
 #else
 				Msg( "CLIENT:  %s(%s) thinking for %.02f ms!!!\n", GetClassname(), typeid(this).name(), time );				
 #endif

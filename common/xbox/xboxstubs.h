@@ -13,6 +13,10 @@
 
 #include "tier0/platform.h"
 
+#ifdef __MINGW32__
+#include <windef.h> // DWORD and friends
+#endif
+
 //  Content creation/open flags
 #define XCONTENTFLAG_NONE                           0x00
 #define XCONTENTFLAG_CREATENEW                      0x00

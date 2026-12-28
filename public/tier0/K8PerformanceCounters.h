@@ -200,7 +200,7 @@ public:
         
         int counterPort = MSR_K8_PERFCTR0 + eventSelectNum;
 
-        pme->WriteMSR(counterPort, 0ui64 ); // clear
+        pme->WriteMSR(counterPort, 0ull ); // clear
     }
 
     void WriteCounter(int64 value)
@@ -235,7 +235,7 @@ public:
         //ReadMSR(counterPort, int64); 
 
         // we need to copy this into a temp for some reason
-#ifdef COMPILER_MSVC64
+#if defined( COMPILER_MSVC64 ) || ( defined( __MINGW32__ ) && defined( PLATFORM_64BITS ) )
 	return __readpmc((unsigned long) eventSelectNum);
 #else
         int temp = eventSelectNum;

@@ -54,6 +54,9 @@ struct VertexLitGeneric_DX9_Vars_t
 	int m_nFlashlightNoLambert;
 	int m_nFlashlightTexture;
 	int m_nFlashlightTextureFrame;
+#ifdef __MINGW32__
+	int m_nLightmap;
+#endif
 
 	int m_nSelfIllumTint;
 	int m_nSelfIllumFresnel;
@@ -67,6 +70,9 @@ struct VertexLitGeneric_DX9_Vars_t
 	int m_nPhongWarpTexture;	
 	int m_nPhongBoost;
 	int m_nPhongFresnelRanges;
+#ifdef __MINGW32__
+	int m_nPhongExponentFactor;
+#endif
 	int m_nSelfIllumEnvMapMask_Alpha;
 	int m_nAmbientOnly;
 	int m_nHDRColorScale;

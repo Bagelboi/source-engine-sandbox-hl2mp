@@ -360,7 +360,8 @@ bool CClientState::SetSignonState ( int state, int count )
 	if ( state >= SIGNONSTATE_CONNECTED && m_NetChannel )
 	{
 		// tell server that we entered now that state
-		m_NetChannel->SendNetMsg( NET_SignonState( state, count) );
+		NET_SignonState signonState( state, count );
+		m_NetChannel->SendNetMsg( signonState );
 	}
 
 	return true;
@@ -1862,7 +1863,8 @@ void CClientState::FinishSignonState_New()
 	CL_SetSteamCrashComment();
 
 	// tell server that we entered now that state
-	m_NetChannel->SendNetMsg( NET_SignonState( m_nSignonState, m_nServerCount ) );
+	NET_SignonState signonState( m_nSignonState, m_nServerCount );
+	m_NetChannel->SendNetMsg( signonState );
 }
 
 

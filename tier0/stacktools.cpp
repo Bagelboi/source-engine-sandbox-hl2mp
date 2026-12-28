@@ -270,7 +270,8 @@ int GetCallStack_Fast( void **pReturnAddressesOut, int iArrayCount, int iSkipCou
 #endif
 
 
-#if defined(_M_IX86) || defined(_M_X64)
+// StackWalk64 is driven through SEH here, so only MSVC can use it
+#if ( defined(_M_IX86) || defined(_M_X64) ) && defined(_MSC_VER)
 #	define USE_STACKWALK64
 #	if defined(_M_IX86)
 #		define STACKWALK64_MACHINETYPE IMAGE_FILE_MACHINE_I386

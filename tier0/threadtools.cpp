@@ -705,6 +705,7 @@ void ThreadSetDebugName( ThreadHandle_t hThread, const char *pszName )
 		{
 			info.dwFlags = 0;
 
+#ifdef _MSC_VER
 			__try
 			{
 				RaiseException(MS_VC_EXCEPTION, 0, sizeof(info) / sizeof(DWORD), (ULONG_PTR *)&info);
@@ -712,6 +713,10 @@ void ThreadSetDebugName( ThreadHandle_t hThread, const char *pszName )
 			__except (EXCEPTION_CONTINUE_EXECUTION)
 			{
 			}
+#else
+			// naming threads for the debugger needs SEH, which GCC doesn't have
+			(void)MS_VC_EXCEPTION;
+#endif
 		}
 	}
 #endif
@@ -1924,6 +1929,23 @@ bool ThreadInterlockedAssignIf64( int64 volatile * pDest, int64 value, int64 com
 	return __sync_bool_compare_and_swap( pDest, comperand, value );
 }
 
+#ifdef _WIN64
+bool ThreadInterlockedAssignIf128( volatile int128 *pDest, const int128 &value, const int128 &comperand )
+{
+	DbgAssert( ( (size_t)pDest % 16 ) == 0 );
+	// the intrinsic uses the comperand as an in/out param, so work on copies
+	int64 comperandInOut[2], newValue[2];
+	memcpy( comperandInOut, &comperand, sizeof( comperandInOut ) );
+	memcpy( newValue, &value, sizeof( newValue ) );
+	unsigned char bSwapped;
+	__asm__ __volatile__( "lock cmpxchg16b %1\n\tsetz %0"
+		: "=q" ( bSwapped ), "+m" ( *pDest ), "+a" ( comperandInOut[0] ), "+d" ( comperandInOut[1] )
+		: "b" ( newValue[0] ), "c" ( newValue[1] )
+		: "cc", "memory" );
+	return bSwapped != 0;
+}
+#endif
+
 
 #elif defined( _PS3 )
 
@@ -2149,7 +2171,7 @@ static CDynamicFunction<TryEnterCriticalSectionFunc_t> DynTryEnterCriticalSectio
 
 bool CThreadMutex::TryLock()
 {
-#if defined( MSVC )
+#if defined( MSVC ) || defined( __MINGW32__ )
 #ifdef THREAD_MUTEX_TRACING_ENABLED
 	uint thisThreadID = ThreadGetCurrentId();
 	if ( m_bTrace && m_currentOwnerID && ( m_currentOwnerID != thisThreadID ) )

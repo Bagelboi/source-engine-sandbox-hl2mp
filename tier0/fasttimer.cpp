@@ -25,6 +25,13 @@ double g_ClockSpeedMillisecondsMultiplier;
 double g_ClockSpeedSecondsMultiplier;
 
 // Constructor init the clock speed.
+#ifdef __MINGW32__
+// GCC doesn't construct in MSVC's order either, so this needs what platform.h does for POSIX.
+// Without it, static constructors allocate before the allocator exists.
+#undef CONSTRUCT_EARLY
+#define CONSTRUCT_EARLY __attribute__((init_priority(101)))
+#endif
+
 CClockSpeedInit g_ClockSpeedInit CONSTRUCT_EARLY;
 
 void CClockSpeedInit::Init()

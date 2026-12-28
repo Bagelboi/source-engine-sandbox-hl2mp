@@ -684,6 +684,13 @@ struct DbgInfoStack_t
 	int m_nLine;
 };
 
+#ifdef __MINGW32__
+// GCC doesn't construct in MSVC's order either, so this needs what platform.h does for POSIX.
+// Without it, static constructors allocate before the allocator exists.
+#undef CONSTRUCT_EARLY
+#define CONSTRUCT_EARLY __attribute__((init_priority(101)))
+#endif
+
 CThreadLocalPtr<DbgInfoStack_t> g_DbgInfoStack CONSTRUCT_EARLY;
 CThreadLocalInt<>				g_nDbgInfoStackDepth CONSTRUCT_EARLY;
 

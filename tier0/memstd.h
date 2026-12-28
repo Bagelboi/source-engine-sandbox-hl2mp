@@ -30,7 +30,11 @@
 #include "tier0/tslist.h"
 #include "mem_helpers.h"
 
+#ifndef __MINGW32__
+// GCC lets this override the 16 byte alignment of the lock free lists inside the
+// small block heap (MSVC's __declspec(align) wins over it), which trips CTSListBase
 #pragma pack(4)
+#endif
 
 #ifdef _X360
 #define USE_PHYSICAL_SMALL_BLOCK_HEAP 1
@@ -38,6 +42,13 @@
 
 
 // #define NO_SBH	1
+
+#ifdef __MINGW32__
+// operator new/delete stay with the CRT here (memoverride.cpp is MSVC only), while memdbgon.h
+// sends malloc/free to this allocator. Without the small block heap both are the CRT heap,
+// so memory can cross between them, as it does in the Linux build.
+#define NO_SBH	1
+#endif
 
 
 #define MIN_SBH_BLOCK	8

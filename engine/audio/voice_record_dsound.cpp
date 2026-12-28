@@ -195,7 +195,8 @@ bool VoiceRecord_DSound::Init(int sampleRate)
 	if(!createFn)
 		goto HandleError;
 
-	const GUID FAR *pGuid = &DSDEVID_DefaultVoiceCapture;
+	const GUID FAR *pGuid;
+	pGuid = &DSDEVID_DefaultVoiceCapture;
 	if ( IsRunningWindows7() )
 	{
 		pGuid = NULL;

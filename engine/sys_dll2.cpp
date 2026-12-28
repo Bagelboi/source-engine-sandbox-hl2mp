@@ -377,7 +377,7 @@ public:
 			}
 		}
 
-#ifdef IS_WINDOWS_PC
+#if defined( IS_WINDOWS_PC ) && defined( _MSC_VER )
 		// This warning only applies if you want to catch structured exceptions (crashes)
 		// using C++ exceptions. We do not want to do that so we can build with C++ exceptions
 		// completely disabled, and just suppress this warning.
@@ -479,7 +479,7 @@ public:
 			// Oh oh
 		}
 		
-#ifdef IS_WINDOWS_PC
+#if defined( IS_WINDOWS_PC ) && defined( _MSC_VER )
 		_set_se_translator( curfilter );
 #elif defined( POSIX )
 		if ( bRealCrash )

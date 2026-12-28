@@ -368,6 +368,13 @@ private:
 #pragma warning( disable:4074 ) // warning C4074: initializers put in compiler reserved initialization area
 #pragma init_seg( compiler )
 
+#ifdef __MINGW32__
+// GCC doesn't construct in MSVC's order either, so this needs what platform.h does for POSIX.
+// Without it, static constructors allocate before the allocator exists.
+#undef CONSTRUCT_EARLY
+#define CONSTRUCT_EARLY __attribute__((init_priority(101)))
+#endif
+
 static CStdMemAlloc s_StdMemAlloc CONSTRUCT_EARLY;
 
 #ifndef TIER0_VALIDATE_HEAP

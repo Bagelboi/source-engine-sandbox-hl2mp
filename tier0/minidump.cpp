@@ -11,7 +11,7 @@
 
 #if defined( _WIN32 ) && !defined( _X360 )
 
-#if _MSC_VER >= 1300
+#if _MSC_VER >= 1300 || defined( __MINGW32__ )
 #include "tier0/valve_off.h"
 #define WIN_32_LEAN_AND_MEAN
 #include <windows.h>
@@ -298,6 +298,7 @@ void SetMinidumpComment( const char *pszComment )
 //-----------------------------------------------------------------------------
 void WriteMiniDump( const char *pszFilenameSuffix )
 {
+#ifdef _MSC_VER
 	// throw an exception so we can catch it and get the stack info
 	__try
 	{
@@ -316,6 +317,16 @@ void WriteMiniDump( const char *pszFilenameSuffix )
 	__except ( g_pfnWriteMiniDump( EXCEPTION_BREAKPOINT, GetExceptionInformation(), pszFilenameSuffix ), EXCEPTION_EXECUTE_HANDLER )
 	{
 	}
+#else
+	// no SEH with GCC, hand the current context to the dump writer directly
+	CONTEXT context;
+	RtlCaptureContext( &context );
+	EXCEPTION_RECORD record = {};
+	record.ExceptionCode = EXCEPTION_BREAKPOINT;
+	record.ExceptionAddress = __builtin_return_address( 0 );
+	EXCEPTION_POINTERS pointers = { &record, &context };
+	g_pfnWriteMiniDump( EXCEPTION_BREAKPOINT, &pointers, pszFilenameSuffix );
+#endif
 }
 
 DBG_OVERLOAD bool g_bInException = false;
@@ -440,7 +451,7 @@ int CatchAndWriteMiniDump_Impl( CatchAndWriteContext_t &ctx )
 //	g_DumpHelper.Init();
 
 // Win32 code gets to use a special handler
-#if defined( _WIN32 )
+#if defined( _WIN32 ) && defined( _MSC_VER )
 	__try
 	{
 		return ctx.Invoke();

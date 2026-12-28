@@ -62,8 +62,14 @@
 			#include "d3dx9.h"
 		#else
 			#include <windows.h>
+		#ifdef __MINGW32__
+			// MinGW ships its own headers, mixing them with the SDK ones redefines every type
+			#include <d3d9.h>
+			#include <d3dx9.h>
+		#else
 			#include "../../dx9sdk/include/d3d9.h"
 			#include "../../dx9sdk/include/d3dx9.h"
+		#endif
 		#endif
 		typedef HWND VD3DHWND;
 	#endif

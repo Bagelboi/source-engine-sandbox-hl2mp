@@ -73,6 +73,10 @@ def build(bld):
 		libs += ['ANDROID_SUPPORT']
 	elif bld.env.DEST_OS == 'win32' and not bld.env.GL:
 		libs += ['D3D9', 'D3DX9', 'bzip2']
+		if bld.env.COMPILER_CC != 'msvc':
+			# wmi.cpp: MSVC picks these up from #pragma comment( lib )
+			bld.env.LIB_WMI = ['wbemuuid', 'ole32', 'oleaut32', 'uuid']
+			libs += ['WMI']
 	
 	install_path = bld.env.LIBDIR
 

@@ -30,6 +30,10 @@
 #include "tier0/minidump.h"
 #include "tier1/utllinkedlist.h"
 #include "tier1/utlvector.h"
+#ifdef __MINGW32__
+// coroutine stacks are copied around by hand, so longjmp() must not do a SEH unwind over them
+#define __USE_MINGW_SETJMP_NON_SEH
+#endif
 #include <setjmp.h>
 
 // for debugging
@@ -213,11 +217,11 @@ static const int k_cubMaxCoroutineStackSize = (48 * 1024);
 static const int k_cubMaxCoroutineStackSize = (32 * 1024);
 #endif // defined( _DEBUG )
 
-#ifdef _WIN64
+#if defined( _WIN64 ) && defined( _MSC_VER )
 extern "C" byte *GetStackPtr64();
 #define GetStackPtr( pStackPtr)		byte *pStackPtr = GetStackPtr64();
 #else
-#ifdef WIN32
+#if defined( WIN32 ) && defined( _MSC_VER )
 #define GetStackPtr( pStackPtr )	byte *pStackPtr;	__asm mov pStackPtr, esp	
 #elif defined(GNUC)
 // Apple's version of gcc/g++ doesn't return the expected value using the intrinsic, so 
