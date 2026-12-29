@@ -116,6 +116,8 @@ If Q does nothing, type `bind q +buildmenu` in the console.
 
 ## Modding
 
+[LUA-LLM-GUIDE-SANDBOX.md](LUA-LLM-GUIDE-SANDBOX.md) lists the Lua functions, hooks and libraries, with examples. It is written so that an AI assistant can use it too.
+
 | Path | What it is |
 |---|---|
 | `scripts/hl2sb/content/` | The sandbox gamemode in Lua. Edit it here, then run `install_content.ps1`. |
