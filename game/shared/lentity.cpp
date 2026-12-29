@@ -142,6 +142,136 @@ void lua_pushentitytable (lua_State *L, CBaseEntity *pEntity, bool bCreate) {
   lua_remove(L, -2);
 }
 
+// returns from the calling function once the named field has been handled
+#define ENTITY_FIELD( name, push ) \
+  if (Q_strcmp(field, name) == 0) { push; return true; }
+
+bool luasrc_initentitytable (lua_State *L, CBaseEntity *pEntity, const char *lib, const char *classname) {
+  if (!lua_checkstack(L, 16))
+    return false;
+  int top = lua_gettop(L);
+  lua_getglobal(L, lib);
+  if (lua_istable(L, -1))
+    lua_getfield(L, -1, "get");
+  if (!lua_isfunction(L, -1)) {
+    lua_settop(L, top);
+    return false;
+  }
+  lua_pushstring(L, classname);
+  if (luasrc_pcall(L, 1, 1, 0) != 0 || !lua_istable(L, -1)) {
+    lua_settop(L, top);
+    return false;
+  }
+  int table = lua_gettop(L);
+  lua_pushentitytable(L, pEntity, false);
+  if (lua_istable(L, -1)) {
+    lua_pushnil(L);
+    while (lua_next(L, -2) != 0) {
+      lua_pushvalue(L, -2);
+      lua_insert(L, -2);
+      lua_rawset(L, table);
+    }
+  }
+  lua_settop(L, table);
+  lua_getfield(L, LUA_REGISTRYINDEX, ENTITY_TABLES);
+  lua_pushinteger(L, pEntity->GetRefEHandle().ToInt());
+  lua_pushvalue(L, table);
+  lua_rawset(L, -3);
+  lua_settop(L, top);
+  return true;
+}
+
+bool luasrc_beginmethod (lua_State *L, CBaseEntity *pEntity, const char *name) {
+  if (!lua_checkstack(L, 32))
+    return false;
+  lua_pushentitytable(L, pEntity, false);
+  if (!lua_istable(L, -1)) {
+    lua_pop(L, 1);
+    return false;
+  }
+  lua_pushstring(L, name);
+  lua_rawget(L, -2);
+  lua_remove(L, -2);
+  if (!lua_isfunction(L, -1)) {
+    lua_pop(L, 1);
+    return false;
+  }
+  return true;
+}
+
+#ifdef CLIENT_DLL
+// A client state only reads entities. The exception is the local player's own
+// weapon while one of its methods runs: prediction needs the script to do there
+// what the server does, or shots are not seen or heard until the server's
+// answer and the script runs again every frame.
+#define PREDICTION_FUNCTIONS "_HL2SB_PREDICTION"
+
+static CHandle<C_BaseEntity> s_hPredictedWeapon;
+
+C_BaseEntity *luasrc_setpredictedweapon (C_BaseEntity *pWeapon) {
+  C_BaseEntity *pPrevious = s_hPredictedWeapon.Get();
+  s_hPredictedWeapon = pWeapon;
+  return pPrevious;
+}
+
+static bool MayPredict (CBaseEntity *pEntity) {
+  CBaseEntity *pWeapon = s_hPredictedWeapon.Get();
+  return pWeapon && (pEntity == pWeapon || pEntity == C_BasePlayer::GetLocalPlayer());
+}
+
+// checks on every call, a script can keep the function for later
+static int Predicted_call (lua_State *L) {
+  if (!MayPredict(lua_toentity(L, 1)))
+    return luaL_error(L, "only for the local player's weapon while it runs");
+  lua_pushvalue(L, lua_upvalueindex(1));
+  lua_insert(L, 1);
+  lua_call(L, lua_gettop(L) - 1, LUA_MULTRET);
+  return lua_gettop(L);
+}
+
+void luasrc_keeppredicted (lua_State *L) {
+  static const char *names[] = {
+    "WeaponSound", "SendWeaponAnim", "DefaultReload",	// the weapon
+    "DoMuzzleFlash", "SetAnimation", "FireBullets", "ViewPunch", "DoAnimationEvent", "SetSuitUpdate"	// its owner
+  };
+  static const char *metatables[] = { "CBaseCombatWeapon", "CHL2MP_Player", "CBasePlayer", "CBaseEntity" };
+  lua_newtable(L);
+  for (int i = 0; i < (int)ARRAYSIZE( names ); i++) {
+    for (int j = 0; j < (int)ARRAYSIZE( metatables ); j++) {
+      lua_getfield(L, LUA_REGISTRYINDEX, metatables[j]);
+      if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        continue;
+      }
+      lua_getfield(L, -1, names[i]);
+      lua_remove(L, -2);
+      if (lua_isfunction(L, -1)) {
+        lua_pushcclosure(L, Predicted_call, 1);
+        lua_setfield(L, -2, names[i]);
+        break;
+      }
+      lua_pop(L, 1);
+    }
+  }
+  lua_setfield(L, LUA_REGISTRYINDEX, PREDICTION_FUNCTIONS);
+}
+
+// the fields of the predicted weapon a script may write
+static bool SetPredictedField (lua_State *L, CBaseEntity *pEntity, const char *field) {
+  if (pEntity != s_hPredictedWeapon.Get())
+    return false;
+  C_BaseCombatWeapon *pWeapon = dynamic_cast<C_BaseCombatWeapon *>(pEntity);
+  if (!pWeapon)
+    return false;
+  ENTITY_FIELD( "m_iClip1", pWeapon->m_iClip1 = luaL_checkint(L, 3) )
+  ENTITY_FIELD( "m_iClip2", pWeapon->m_iClip2 = luaL_checkint(L, 3) )
+  ENTITY_FIELD( "m_flNextPrimaryAttack", pWeapon->m_flNextPrimaryAttack = luaL_checknumber(L, 3) )
+  ENTITY_FIELD( "m_flNextSecondaryAttack", pWeapon->m_flNextSecondaryAttack = luaL_checknumber(L, 3) )
+  ENTITY_FIELD( "m_flTimeWeaponIdle", pWeapon->m_flTimeWeaponIdle = luaL_checknumber(L, 3) )
+  return false;
+}
+#endif
+
 static bool IsUsable (CBaseEntity *pEntity) {
   if (pEntity == NULL)
     return false;
@@ -156,9 +286,6 @@ static int luasrc_IsValid (lua_State *L) {
   lua_pushboolean(L, IsUsable(lua_toentity(L, 1)));
   return 1;
 }
-
-#define ENTITY_FIELD( name, push ) \
-  if (Q_strcmp(field, name) == 0) { push; return true; }
 
 // engine values that scripts read and write as if they were fields
 static bool PushEngineField (lua_State *L, CBaseEntity *pEntity, const char *field) {
@@ -181,6 +308,7 @@ static bool PushEngineField (lua_State *L, CBaseEntity *pEntity, const char *fie
     ENTITY_FIELD( "m_flNextPrimaryAttack", lua_pushnumber(L, pWeapon->m_flNextPrimaryAttack) )
     ENTITY_FIELD( "m_flNextSecondaryAttack", lua_pushnumber(L, pWeapon->m_flNextSecondaryAttack) )
     ENTITY_FIELD( "m_flTimeWeaponIdle", lua_pushnumber(L, pWeapon->m_flTimeWeaponIdle) )
+    ENTITY_FIELD( "m_bFireOnEmpty", lua_pushboolean(L, pWeapon->m_bFireOnEmpty) )
   }
   return false;
 }
@@ -246,6 +374,10 @@ static int Entity___index (lua_State *L) {
   }
   lua_pop(L, 1);
 
+#ifdef CLIENT_DLL
+  if (MayPredict(pEntity) && PushMethod(L, PREDICTION_FUNCTIONS))
+    return 1;
+#endif
   if (dynamic_cast<CHL2MP_Player *>(pEntity) && PushMethod(L, "CHL2MP_Player"))
     return 1;
   if (dynamic_cast<CBasePlayer *>(pEntity) && PushMethod(L, "CBasePlayer"))
@@ -266,6 +398,9 @@ static int Entity___newindex (lua_State *L) {
     return luaL_error(L, "attempt to index a NULL entity");
 #ifndef CLIENT_DLL
   if (lua_type(L, 2) == LUA_TSTRING && SetEngineField(L, pEntity, lua_tostring(L, 2)))
+    return 0;
+#else
+  if (lua_type(L, 2) == LUA_TSTRING && SetPredictedField(L, pEntity, lua_tostring(L, 2)))
     return 0;
 #endif
   lua_pushentitytable(L, pEntity, true);

@@ -101,6 +101,17 @@ $temporary = @(
 	(Join-Path $Mod 'lua_test_outside.lua'),
 	(Join-Path $TestDir '_scratch.txt')
 )
+# scripts that only exist during a run: broken ones and an addon
+$temporaryFolders = @(
+	(Join-Path $Mod 'lua\entities\lua_test_broken'),
+	(Join-Path $Mod 'lua\weapons\lua_test_badweapon'),
+	(Join-Path $Mod 'addons\lua_test_addon')
+)
+$scripts = @{
+	'broken_entity.lua' = @('lua\entities\lua_test_broken\init.lua')
+	'broken_weapon.lua' = @('lua\weapons\lua_test_badweapon\init.lua', 'lua\weapons\lua_test_badweapon\cl_init.lua')
+	'addon_entity.lua' = @('addons\lua_test_addon\lua\entities\sent_lua_test_addon\init.lua', 'addons\lua_test_addon\lua\entities\sent_lua_test_addon\cl_init.lua', 'addons\lua_test_addon\outside.lua')
+}
 
 $script:game = $null
 # the run changes saved settings (gamemode), put the player's back afterwards
@@ -114,6 +125,13 @@ try {
 	if (-not (Test-Path (Join-Path $TestDir 'manifest.txt'))) { throw "no test files in $source or $TestDir" }
 	Copy-Item (Join-Path $TestDir 'module.lua') $temporary[0] -Force
 	Copy-Item (Join-Path $TestDir 'outside.lua') $temporary[3] -Force
+	foreach ($name in $scripts.Keys) {
+		foreach ($target in $scripts[$name]) {
+			$full = Join-Path $Mod $target
+			New-Item -ItemType Directory -Force (Split-Path $full) | Out-Null
+			Copy-Item (Join-Path $TestDir $name) $full -Force
+		}
+	}
 	Remove-Item $Log, "$Log.old", $Results, $temporary[1], $temporary[2] -ErrorAction SilentlyContinue
 
 	$script:game = Start-Process -FilePath $Launcher -WorkingDirectory $GameDir -PassThru `
@@ -208,6 +226,41 @@ try {
 		Start-Sleep -Seconds 1
 		Send-Game 'lua_dofile_cl tests/gamemode_client_after.lua'
 		$null = Expect-Log "$phase.client_gamemode_finished" "@@DONE\|$phase\|client\|gamemode_client_after" $from 30
+
+		# scripted entities and weapons; the objects stay for the map change
+		Send-Game 'sv_cheats 1'
+		Send-Game 'ent_create prop_example'
+		Start-Sleep -Seconds 1
+		$from = Get-LineCount
+		Send-Game 'lua_dofile tests/scripted.lua'
+		$null = Expect-Log "$phase.server_scripted_finished" "@@DONE\|$phase\|server\|scripted$" $from 30
+		Start-Sleep -Seconds 2
+		Send-Game '+attack'
+		Start-Sleep -Milliseconds 400
+		Send-Game '-attack'
+		Start-Sleep -Seconds 1
+		$from = Get-LineCount
+		Send-Game 'lua_dofile tests/scripted_fired.lua'
+		Send-Game 'lua_dofile_cl tests/scripted_client.lua'
+		$null = Expect-Log "$phase.server_fired_finished" "@@DONE\|$phase\|server\|scripted_fired" $from 30
+		$null = Expect-Log "$phase.client_scripted_finished" "@@DONE\|$phase\|client\|scripted_client" $from 30
+		$lines = @(Get-LogLines)
+		$serverClip = @($lines[$from..($lines.Count - 1)] | Where-Object { $_ -match '\[server\] print: CLIP (\d+)' } | ForEach-Object { $Matches[1] })
+		$clientClip = @($lines[$from..($lines.Count - 1)] | Where-Object { $_ -match '\[client\] print: CLIENTCLIP (\d+)' } | ForEach-Object { $Matches[1] })
+		Add-Result ("$serverClip" -ne '' -and "$serverClip" -eq "$clientClip") "$phase.clip_agrees" 'server and client clip equal' "server $serverClip client $clientClip"
+		Send-Game '+reload'
+		Start-Sleep -Milliseconds 300
+		Send-Game '-reload'
+		Start-Sleep -Seconds 3
+		$from = Get-LineCount
+		Send-Game 'lua_dofile tests/scripted_reload.lua'
+		$null = Expect-Log "$phase.server_reload_finished" "@@DONE\|$phase\|server\|scripted_reload" $from 30
+		Start-Sleep -Seconds 4
+		Send-Game 'lua_dofile tests/scripted_pickup.lua'
+		Start-Sleep -Seconds 2
+		$from = Get-LineCount
+		Send-Game 'lua_dofile tests/scripted_after.lua'
+		$null = Expect-Log "$phase.server_scripted_after_finished" "@@DONE\|$phase\|server\|scripted_after" $from 30
 	}
 
 	# the other gamemode, from the next map on
@@ -276,7 +329,7 @@ finally {
 		}
 
 		# errors other than the ones the tests provoke on purpose
-		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|module ''surface'' not found|module ''vgui'' not found|buildmenu\.lua:9:'
+		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|module ''surface'' not found|module ''vgui'' not found|buildmenu\.lua:9:|boom_script'
 		$unexpected = @($lines | Where-Object { $_ -match '\] (error: |PANIC)' -and $_ -notmatch $provoked })
 		$shown = if ($unexpected.Count) { $unexpected -join ' // ' } else { 'none' }
 		Add-Result ($unexpected.Count -eq 0) 'log.no_unexpected_errors' 'none' $shown
@@ -296,6 +349,7 @@ finally {
 
 	if (Test-Path $ConfigBackup) { Move-Item $ConfigBackup $Config -Force }
 	foreach ($file in $temporary) { Remove-Item $file -ErrorAction SilentlyContinue }
+	foreach ($folder in $temporaryFolders) { Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue }
 
 	$summary = "SUMMARY: $($script:passed) passed, $($script:failed) failed - " + $(if ($script:failed) { 'FAILED' } else { 'OK' })
 	$header = "HL2: Sandbox Lua tests, $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), maps: $($Maps.Values -join ', ')"

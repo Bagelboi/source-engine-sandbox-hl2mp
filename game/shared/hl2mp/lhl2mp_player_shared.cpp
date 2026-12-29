@@ -71,7 +71,24 @@ static int CHL2MP_Player_CanSprint (lua_State *L) {
   return 1;
 }
 
+// The mod's scripts name the animation events of later player code. Here the
+// player only has SetAnimation.
+static int CHL2MP_Player_DoAnimationEvent (lua_State *L) {
+  CHL2MP_Player *pPlayer = luaL_checkhl2mpplayer(L, 1);
+  switch (luaL_checkint(L, 2)) {
+    case 0:	// PLAYERANIMEVENT_ATTACK_PRIMARY
+    case 1:	// PLAYERANIMEVENT_ATTACK_SECONDARY
+      pPlayer->SetAnimation(PLAYER_ATTACK1);
+      break;
+    case 3:	// PLAYERANIMEVENT_RELOAD
+      pPlayer->SetAnimation(PLAYER_RELOAD);
+      break;
+  }
+  return 0;
+}
+
 static const luaL_Reg CHL2MP_Playermeta[] = {
+  {"DoAnimationEvent", CHL2MP_Player_DoAnimationEvent},
   {"BecomeRagdollOnClient", CHL2MP_Player_BecomeRagdollOnClient},
   {"CalculateIKLocks", CHL2MP_Player_CalculateIKLocks},
   {"CalcView", CHL2MP_Player_CalcView},

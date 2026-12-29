@@ -65,7 +65,6 @@
 // true if Lua is up and this is the thread it runs on
 bool        luasrc_canhook (void);
 bool        luasrc_beginhook (lua_State *L, const char *name);
-bool        luasrc_beginmethod (lua_State *L, int ref, const char *name);
 void        luasrc_endcall (lua_State *L, int nargs, int nresults);
 void        luasrc_pushnils (lua_State *L, int n);
 // true if the userdata at idx has the metatable registered as tname. Never raises.
@@ -86,9 +85,10 @@ bool        luasrc_gamemodehas (const char *name);
       luasrc_pushnils(L, nresults); \
   }
 
+// the method macros need lbaseentity_shared.h
 #define BEGIN_LUA_CALL_WEAPON_METHOD(functionName) \
   if (luasrc_canhook()) { \
-    if (luasrc_beginmethod(L, m_nTableReference, functionName)) { \
+    if (luasrc_beginmethod(L, this, functionName)) { \
       lua_pushweapon(L, this);
 
 #define END_LUA_CALL_WEAPON_METHOD(nArgs, nresults) \
@@ -100,7 +100,7 @@ bool        luasrc_gamemodehas (const char *name);
 
 #define BEGIN_LUA_CALL_WEAPON_HOOK(functionName, pWeapon) \
   if (luasrc_canhook() && (pWeapon)->IsScripted()) { \
-    if (luasrc_beginmethod(L, (pWeapon)->m_nTableReference, functionName)) { \
+    if (luasrc_beginmethod(L, pWeapon, functionName)) { \
       lua_pushweapon(L, pWeapon);
 
 #define END_LUA_CALL_WEAPON_HOOK(nArgs, nresults) \
@@ -112,7 +112,7 @@ bool        luasrc_gamemodehas (const char *name);
 
 #define BEGIN_LUA_CALL_ENTITY_METHOD(functionName) \
   if (luasrc_canhook()) { \
-    if (luasrc_beginmethod(L, m_nTableReference, functionName)) { \
+    if (luasrc_beginmethod(L, this, functionName)) { \
       lua_pushanimating(L, this);
 
 #define END_LUA_CALL_ENTITY_METHOD(nArgs, nresults) \
@@ -124,7 +124,7 @@ bool        luasrc_gamemodehas (const char *name);
 
 #define BEGIN_LUA_CALL_TRIGGER_METHOD(functionName) \
   if (luasrc_canhook()) { \
-    if (luasrc_beginmethod(L, m_nTableReference, functionName)) { \
+    if (luasrc_beginmethod(L, this, functionName)) { \
       lua_pushentity(L, this);
 
 #define END_LUA_CALL_TRIGGER_METHOD(nArgs, nresults) \

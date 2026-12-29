@@ -663,6 +663,11 @@ static int CBaseEntity_IsPointSized (lua_State *L) {
   return 1;
 }
 
+static int CBaseEntity_SetAllowPrecache (lua_State *L) {
+  CBaseEntity::SetAllowPrecache(luaL_checkboolean(L, 1));
+  return 0;
+}
+
 static int CBaseEntity_IsPrecacheAllowed (lua_State *L) {
   lua_pushboolean(L, CBaseEntity::IsPrecacheAllowed());
   return 1;
@@ -1307,6 +1312,7 @@ static const luaL_Reg CBaseEntitymeta[] = {
   {"IsPlayerSimulated", CBaseEntity_IsPlayerSimulated},
   {"IsPointSized", CBaseEntity_IsPointSized},
   {"IsPrecacheAllowed", CBaseEntity_IsPrecacheAllowed},
+  {"SetAllowPrecache", CBaseEntity_SetAllowPrecache},
   {"IsServer", CBaseEntity_IsServer},
   {"IsSimulatedEveryTick", CBaseEntity_IsSimulatedEveryTick},
   {"IsSimulatingOnAlternateTicks", CBaseEntity_IsSimulatingOnAlternateTicks},

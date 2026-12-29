@@ -177,3 +177,21 @@ client gamemode hud_hook
 server gamemode dm_name dm
 server gamemode dm_loadout dm
 client gamemode dm_name dm
+server scripted prop_example
+server scripted example_entity
+server scripted addon_entity
+server scripted broken_entity
+server scripted remove_in_callback
+server scripted trigger_setup
+server scripted broken_weapon
+server scripted example_weapon
+server scripted give_weapon
+server scripted_fired weapon_fired
+server scripted_fired trigger_fired
+server scripted_fired removed_itself
+client scripted_client weapon_predicted
+client scripted_client no_writes_outside
+client scripted_client addon_script
+server scripted_reload weapon_reloaded
+server scripted_reload weapon_dropped
+server scripted_after weapon_picked_up

@@ -150,6 +150,7 @@ IUploadGameStats *gamestatsuploader = NULL;
 
 #ifdef LUA_SDK
 #include "luamanager.h"
+#include "mountaddons.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -640,6 +641,10 @@ bool CServerGameDLL::DLLInit( CreateInterfaceFn appSystemFactory,
 	// Yes, both the client and game .dlls will try to Connect, the soundemittersystem.dll will handle this gracefully
 	if ( !soundemitterbase->Connect( appSystemFactory ) )
 		return false;
+
+#ifdef LUA_SDK
+	MountAddons();
+#endif
 
 	// cache the globals
 	gpGlobals = pGlobals;

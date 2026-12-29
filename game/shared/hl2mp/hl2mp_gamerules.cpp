@@ -11,6 +11,10 @@
 #include <KeyValues.h>
 #include "ammodef.h"
 
+#if defined( LUA_SDK ) && !defined( CLIENT_DLL )
+	#include "weapon_hl2mpbase_scriptedweapon.h"
+#endif
+
 #ifdef HL2SB
 	#include "hl2_shareddefs.h"
 #endif
@@ -1333,6 +1337,10 @@ float CHL2MPRules::GetMapRemainingTime()
 void CHL2MPRules::Precache( void )
 {
 	CBaseEntity::PrecacheScriptSound( "AlyxEmp.Charge" );
+
+#if defined ( LUA_SDK ) && !defined( CLIENT_DLL )
+	PrecacheScriptedWeapons();
+#endif
 
 #if defined ( LUA_SDK )
 	BEGIN_LUA_CALL_HOOK( "Precache" );

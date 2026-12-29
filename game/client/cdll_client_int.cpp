@@ -173,6 +173,7 @@ extern vgui::IInputInternal *g_InputInternal;
 
 #ifdef LUA_SDK
 #include "luamanager.h"
+#include "mountaddons.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -993,6 +994,10 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	{
 		return false;
 	}
+
+#ifdef LUA_SDK
+	MountAddons();
+#endif
 
 	if ( CommandLine()->FindParm( "-textmode" ) )
 		g_bTextMode = true;

@@ -6,18 +6,12 @@
 
 #include "cbase.h"
 #include "filesystem.h"
-#ifdef HL2SB_LUA_FULL
-#ifndef CLIENT_DLL
-#include "gameinterface.h"
-#endif
-#include "steam/isteamfriends.h"
-#include "networkstringtabledefs.h"
 #ifndef CLIENT_DLL
 #include "basescriptedtrigger.h"
-#endif
 #include "basescripted.h"
 #include "weapon_hl2mpbase_scriptedweapon.h"
-#endif // HL2SB_LUA_FULL
+#endif
+#include "lbaseentity_shared.h"
 #include "luamanager.h"
 #include "luasrclib.h"
 #include "lualog.h"
@@ -26,9 +20,6 @@
 #ifdef CLIENT_DLL
 #include "luasandbox.h"
 #endif
-#ifdef HL2SB_LUA_FULL
-#include "luacachefile.h"
-#endif // HL2SB_LUA_FULL
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -282,7 +273,7 @@ static void luasrc_restrictentities (lua_State *L) {
   static const char *prefixes[] = { "Get", "Is", "Has", "Eye", "World", "Local", NULL };
   static const char *entityNames[] = { "entindex", "BlocksLOS", "BloodColor", "BoundingRadius", "DidHit",
     "DidHitWorld", "DidHitNonWorldEntity", "EmitSound", "EmitAmbientSound", "StopSound", "PrecacheSound",
-    "PrecacheScriptSound", "InSameTeam", "ShouldCollide", "CalcView", NULL };
+    "PrecacheScriptSound", "InSameTeam", "ShouldCollide", "CalcView", "Weapon_ShootPosition", NULL };
   static const char *metatables[] = { "CBaseEntity", "CBasePlayer", "CHL2MP_Player", "CBaseCombatWeapon", "CGameTrace" };
   for (int i = 0; i < (int)ARRAYSIZE( metatables ); i++) {
     lua_getfield(L, LUA_REGISTRYINDEX, metatables[i]);
@@ -540,15 +531,13 @@ void luasrc_init (void) {
 #endif
   base_open(L);
   luasrc_openbit(L);
-#ifdef HL2SB_LUA_FULL
-  lcf_open(L);
-#endif // HL2SB_LUA_FULL
 
   // Andrew; Someone set us up the path for great justice
   luasrc_setmodulepaths(L);
 
   luasrc_openlibs(L);
 #ifdef CLIENT_DLL
+  luasrc_keeppredicted(L);
   luasrc_restrictentities(L);
   luasrc_copyregistry(L);
 #endif
@@ -569,15 +558,9 @@ void luasrc_shutdown (void) {
     contentSearchPath[0] = '\0';
   }
 
-#ifdef HL2SB_LUA_FULL
 #ifndef CLIENT_DLL
-  ResetTriggerFactoryDatabase();
+  ResetScriptedWeaponList();
 #endif
-  ResetEntityFactoryDatabase();
-  ResetWeaponFactoryDatabase();
-
-  lcf_close(L);
-#endif // HL2SB_LUA_FULL
 
   RemoveGlobalChangeCallbacks();
 
@@ -689,24 +672,6 @@ bool luasrc_beginhook (lua_State *L, const char *name) {
   return true;
 }
 
-bool luasrc_beginmethod (lua_State *L, int ref, const char *name) {
-  if (ref < 0 || !lua_checkstack(L, 32))
-    return false;
-  lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
-  if (!lua_istable(L, -1)) {
-    lua_pop(L, 1);
-    return false;
-  }
-  lua_pushstring(L, name);
-  lua_rawget(L, -2);
-  lua_remove(L, -2);
-  if (!lua_isfunction(L, -1)) {
-    lua_pop(L, 1);
-    return false;
-  }
-  return true;
-}
-
 void luasrc_endcall (lua_State *L, int nargs, int nresults) {
   if (luasrc_pcall(L, nargs, nresults, 0) != 0)
     luasrc_pushnils(L, nresults);
@@ -773,182 +738,100 @@ LUA_API void luasrc_dumpstack(lua_State *L) {
   lua_pop(L, 1);  /* pop function */
 }
 
-#ifdef HL2SB_LUA_FULL
+// Calls <lib>.register( <table>, classname ) with the global the script filled in.
+static bool luasrc_register (const char *lib, const char *table, const char *className) {
+  int top = lua_gettop(L);
+  bool bRegistered = false;
+  lua_getglobal(L, lib);
+  if (lua_istable(L, -1)) {
+    lua_getfield(L, -1, "register");
+    lua_getglobal(L, table);
+    if (lua_isfunction(L, -2) && lua_istable(L, -1)) {
+      lua_pushstring(L, className);
+      bRegistered = luasrc_pcall(L, 2, 0, 0) == 0;
+    }
+  }
+  lua_settop(L, top);
+  return bRegistered;
+}
+
+// Runs <path>lua/<kind>/<name>/init.lua (cl_init.lua on the client) for every
+// folder found, with the table the script fills in as a global.
+static void luasrc_loadscripted (const char *path, const char *folder, const char *kind, const char *table,
+                                 const char *lib, const char *base, const char *factory) {
+  char root[ MAX_PATH ];
+  Q_snprintf( root, sizeof( root ), "%s" LUA_ROOT "\\%s\\*", path, folder );
+
+  FileFindHandle_t fh;
+  for ( const char *fn = g_pFullFileSystem->FindFirstEx( root, "MOD", &fh ); fn; fn = g_pFullFileSystem->FindNext( fh ) )
+  {
+    if ( fn[0] == '.' || !g_pFullFileSystem->FindIsDirectory( fh ) )
+      continue;
+
+    char className[ MAX_WEAPON_STRING ];
+    Q_strncpy( className, fn, sizeof( className ) );
+    Q_strlower( className );
+
+    char filename[ MAX_PATH ];
+    char fullpath[ MAX_PATH ];
+#ifdef CLIENT_DLL
+    Q_snprintf( filename, sizeof( filename ), "%s" LUA_ROOT "\\%s\\%s\\cl_init.lua", path, folder, className );
+#else
+    Q_snprintf( filename, sizeof( filename ), "%s" LUA_ROOT "\\%s\\%s\\init.lua", path, folder, className );
+#endif
+    if ( !filesystem->FileExists( filename, "MOD" ) )
+      continue;
+    filesystem->RelativePathToFullPath( filename, "MOD", fullpath, sizeof( fullpath ) );
+
+    lua_newtable( L );
+    char scriptFolder[ MAX_PATH ];
+    Q_snprintf( scriptFolder, sizeof( scriptFolder ), "%s\\%s", folder, className );
+    lua_pushstring( L, scriptFolder );
+    lua_setfield( L, -2, "__folder" );
+    lua_pushstring( L, base );
+    lua_setfield( L, -2, "__base" );
+    if ( factory )
+    {
+      lua_pushstring( L, factory );
+      lua_setfield( L, -2, "__factory" );
+    }
+    lua_setglobal( L, table );
+
+    if ( luasrc_dofile( L, fullpath ) == 0 && luasrc_register( lib, table, className ) )
+    {
+#ifndef CLIENT_DLL
+      // the client gets its classes with the entities the server sends
+      if ( !factory )
+        RegisterScriptedWeapon( className );
+      else
+      {
+        lua_getglobal( L, table );
+        lua_getfield( L, -1, "__factory" );
+        const char *pszFactory = lua_tostring( L, -1 );
+        if ( pszFactory && !Q_strcmp( pszFactory, "CBaseAnimating" ) )
+          RegisterScriptedEntity( className );
+        else if ( pszFactory && !Q_strcmp( pszFactory, "CBaseTrigger" ) )
+          RegisterScriptedTrigger( className );
+        lua_pop( L, 2 );
+      }
+#endif
+    }
+    lua_pushnil( L );
+    lua_setglobal( L, table );
+  }
+  g_pFullFileSystem->FindClose( fh );
+}
+
 void luasrc_LoadEntities (const char *path)
 {
-	FileFindHandle_t fh;
-
-	if ( !path )
-	{
-		path = "";
-	}
-
-	char root[ MAX_PATH ] = { 0 };
-
-	char filename[ MAX_PATH ] = { 0 };
-	char fullpath[ MAX_PATH ] = { 0 };
-	char className[ 255 ] = { 0 };
-
-	Q_snprintf( root, sizeof( root ), "%s" LUA_PATH_ENTITIES "\\*", path );
-
-	char const *fn = g_pFullFileSystem->FindFirstEx( root, "MOD", &fh );
-	while ( fn )
-	{
-		Q_strcpy( className, fn );
-		Q_strlower( className );
-		if ( fn[0] != '.' )
-		{
-			if ( g_pFullFileSystem->FindIsDirectory( fh ) )
-			{
-#ifdef CLIENT_DLL
-				Q_snprintf( filename, sizeof( filename ), "%s" LUA_PATH_ENTITIES "\\%s\\cl_init.lua", path, className );
-#else
-				Q_snprintf( filename, sizeof( filename ), "%s" LUA_PATH_ENTITIES "\\%s\\init.lua", path, className );
-#endif
-				if ( filesystem->FileExists( filename, "MOD" ) )
-				{
-					filesystem->RelativePathToFullPath( filename, "MOD", fullpath, sizeof( fullpath ) );
-					lua_newtable( L );
-					char entDir[ MAX_PATH ];
-					Q_snprintf( entDir, sizeof( entDir ), "entities\\%s", className );
-					lua_pushstring( L, entDir );
-					lua_setfield( L, -2, "__folder" );
-					lua_pushstring( L, LUA_BASE_ENTITY_CLASS );
-					lua_setfield( L, -2, "__base" );
-					lua_pushstring( L, LUA_BASE_ENTITY_FACTORY );
-					lua_setfield( L, -2, "__factory" );
-					lua_setglobal( L, "ENT" );
-					if ( luasrc_dofile( L, fullpath ) == 0 )
-					{
-						lua_getglobal( L, "entity" );
-						if ( lua_istable( L, -1 ) )
-						{
-							lua_getfield( L, -1, "register" );
-							if ( lua_isfunction( L, -1 ) )
-							{
-								lua_remove( L, -2 );
-								lua_getglobal( L, "ENT" );
-								lua_pushstring( L, className );
-								luasrc_pcall( L, 2, 0, 0 );
-								lua_getglobal( L, "ENT" );
-								if ( lua_istable( L, -1 ) )
-								{
-									lua_getfield( L, -1, "__factory" );
-									if ( lua_isstring( L, -1 ) )
-									{
-										const char *pszClassname = lua_tostring( L, -1 );
-										if (Q_strcmp(pszClassname, "CBaseAnimating") == 0)
-											RegisterScriptedEntity( className );
-#ifndef CLIENT_DLL
-										else if (Q_strcmp(pszClassname, "CBaseTrigger") == 0)
-											RegisterScriptedTrigger( className );
-#endif
-									}
-									lua_pop( L, 2 );
-								}
-								else
-								{
-									lua_pop( L, 1 );
-								}
-							}
-							else
-							{
-								lua_pop( L, 2 );
-							}
-						}
-						else
-						{
-							lua_pop( L, 1 );
-						}
-					}
-					lua_pushnil( L );
-					lua_setglobal( L, "ENT" );
-				}
-			}
-		}
-
-		fn = g_pFullFileSystem->FindNext( fh );
-	}
-	g_pFullFileSystem->FindClose( fh );
+  luasrc_loadscripted( path ? path : "", "entities", "entity", "ENT", "entity",
+                       LUA_BASE_ENTITY_CLASS, LUA_BASE_ENTITY_FACTORY );
 }
 
 void luasrc_LoadWeapons (const char *path)
 {
-	FileFindHandle_t fh;
-
-	if ( !path )
-	{
-		path = "";
-	}
-
-	char root[ MAX_PATH ] = { 0 };
-
-	char filename[ MAX_PATH ] = { 0 };
-	char fullpath[ MAX_PATH ] = { 0 };
-	char className[ MAX_WEAPON_STRING ] = { 0 };
-
-	Q_snprintf( root, sizeof( root ), "%s" LUA_PATH_WEAPONS "\\*", path );
-
-	char const *fn = g_pFullFileSystem->FindFirstEx( root, "MOD", &fh );
-	while ( fn )
-	{
-		Q_strcpy( className, fn );
-		Q_strlower( className );
-		if ( fn[0] != '.' )
-		{
-			if ( g_pFullFileSystem->FindIsDirectory( fh ) )
-			{
-#ifdef CLIENT_DLL
-				Q_snprintf( filename, sizeof( filename ), "%s" LUA_PATH_WEAPONS "\\%s\\cl_init.lua", path, className );
-#else
-				Q_snprintf( filename, sizeof( filename ), "%s" LUA_PATH_WEAPONS "\\%s\\init.lua", path, className );
-#endif
-				if ( filesystem->FileExists( filename, "MOD" ) )
-				{
-					filesystem->RelativePathToFullPath( filename, "MOD", fullpath, sizeof( fullpath ) );
-					lua_newtable( L );
-					char entDir[ MAX_PATH ];
-					Q_snprintf( entDir, sizeof( entDir ), "weapons\\%s", className );
-					lua_pushstring( L, entDir );
-					lua_setfield( L, -2, "__folder" );
-					lua_pushstring( L, LUA_BASE_WEAPON );
-					lua_setfield( L, -2, "__base" );
-					lua_setglobal( L, "SWEP" );
-					if ( luasrc_dofile( L, fullpath ) == 0 )
-					{
-						lua_getglobal( L, "weapon" );
-						if ( lua_istable( L, -1 ) )
-						{
-							lua_getfield( L, -1, "register" );
-							if ( lua_isfunction( L, -1 ) )
-							{
-								lua_remove( L, -2 );
-								lua_getglobal( L, "SWEP" );
-								lua_pushstring( L, className );
-								luasrc_pcall( L, 2, 0, 0 );
-								RegisterScriptedWeapon( className );
-							}
-							else
-							{
-								lua_pop( L, 2 );
-							}
-						}
-						else
-						{
-							lua_pop( L, 1 );
-						}
-					}
-					lua_pushnil( L );
-					lua_setglobal( L, "SWEP" );
-				}
-			}
-		}
-
-		fn = g_pFullFileSystem->FindNext( fh );
-	}
-	g_pFullFileSystem->FindClose( fh );
+  luasrc_loadscripted( path ? path : "", "weapons", "weapon", "SWEP", "weapon", LUA_BASE_WEAPON, NULL );
 }
-#endif // HL2SB_LUA_FULL
 
 // gamemode names become part of file paths, and a client takes the value of the
 // gamemode cvar from the server
@@ -1042,12 +925,10 @@ bool luasrc_SetGamemode (const char *gamemode) {
   // the filesystem would take a relative path from the working directory
   Q_snprintf( contentSearchPath, sizeof( contentSearchPath ), "%s\\gamemodes\\%s\\content", gamePath, gamemode );
   filesystem->AddSearchPath( contentSearchPath, "MOD" );
-#ifdef HL2SB_LUA_FULL
   char loadPath[MAX_PATH];
   Q_snprintf( loadPath, sizeof( loadPath ), "gamemodes\\%s\\content\\", gamemode );
   luasrc_LoadWeapons( loadPath );
   luasrc_LoadEntities( loadPath );
-#endif // HL2SB_LUA_FULL
 
   luasrc_log(L, "gamemode %s", gamemode);
   BEGIN_LUA_CALL_HOOK("Initialize");
@@ -1064,10 +945,8 @@ void luasrc_loadgame (void) {
 #else
   luasrc_dofolder( L, LUA_PATH_GAME_SERVER );
 #endif
-#ifdef HL2SB_LUA_FULL
   luasrc_LoadWeapons();
   luasrc_LoadEntities();
-#endif // HL2SB_LUA_FULL
 
   // the base gamemode first, the others inherit from it
   luasrc_LoadGamemode( LUA_BASE_GAMEMODE );

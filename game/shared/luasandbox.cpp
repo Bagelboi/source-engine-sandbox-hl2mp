@@ -151,7 +151,14 @@ int luasrc_SandboxFilter( const char *filename, char *resolved, size_t size )
 		return 0;
 	const char *rest = resolved + rootLength;
 	if ( !StartsWithNoCase( rest, "\\lua\\" ) && !StartsWithNoCase( rest, "\\gamemodes\\" ) )
-		return 0;
+	{
+		// addons\<name>\lua\ and nothing else of an addon
+		if ( !StartsWithNoCase( rest, "\\addons\\" ) )
+			return 0;
+		const char *addon = strchr( rest + 8, '\\' );
+		if ( !addon || !StartsWithNoCase( addon, "\\lua\\" ) )
+			return 0;
+	}
 
 	size_t length = strlen( resolved );
 	return length > 4 && StartsWithNoCase( resolved + length - 4, ".lua" );

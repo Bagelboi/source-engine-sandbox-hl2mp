@@ -4755,6 +4755,11 @@ C_BaseEntity *C_BaseEntity::Instance( int iEnt )
 //-----------------------------------------------------------------------------
 const char *C_BaseEntity::GetClassname( void )
 {
+#if defined( LUA_SDK )
+	if ( const char *pLuaName = GetLuaClassname() )
+		return pLuaName;
+#endif
+
 	static char outstr[ 256 ];
 	outstr[ 0 ] = 0;
 	bool gotname = false;

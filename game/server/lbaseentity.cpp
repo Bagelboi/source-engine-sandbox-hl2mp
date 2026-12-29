@@ -633,6 +633,104 @@ static int CBaseEntity_IsItem (lua_State *L) {
 }
 
 
+// A script's physics object is the entity it belongs to, looked up again on
+// every call, so one kept after the entity or its physics is gone is harmless.
+#define LUA_PHYSOBJECT "PhysicsObject"
+
+void lua_pushphysicsobject (lua_State *L, CBaseEntity *pEntity) {
+  if (pEntity == NULL || pEntity->VPhysicsGetObject() == NULL) {
+    lua_pushnil(L);
+    return;
+  }
+  new (lua_newuserdata(L, sizeof(CBaseHandle))) CBaseHandle(pEntity->GetRefEHandle());
+  luaL_getmetatable(L, LUA_PHYSOBJECT);
+  lua_setmetatable(L, -2);
+}
+
+static IPhysicsObject *luaL_checkphysobject (lua_State *L, int narg) {
+  CBaseHandle *hEntity = (CBaseHandle *)luaL_checkudata(L, narg, LUA_PHYSOBJECT);
+  CBaseEntity *pEntity = gEntList.GetBaseEntity(*hEntity);
+  IPhysicsObject *pPhysics = pEntity ? pEntity->VPhysicsGetObject() : NULL;
+  if (pPhysics == NULL)
+    luaL_argerror(L, narg, "the physics object is gone");
+  return pPhysics;
+}
+
+static int PhysObj_Wake (lua_State *L) {
+  luaL_checkphysobject(L, 1)->Wake();
+  return 0;
+}
+
+static int PhysObj_Sleep (lua_State *L) {
+  luaL_checkphysobject(L, 1)->Sleep();
+  return 0;
+}
+
+static int PhysObj_EnableMotion (lua_State *L) {
+  luaL_checkphysobject(L, 1)->EnableMotion(luaL_checkboolean(L, 2) != 0);
+  return 0;
+}
+
+static int PhysObj_EnableGravity (lua_State *L) {
+  luaL_checkphysobject(L, 1)->EnableGravity(luaL_checkboolean(L, 2) != 0);
+  return 0;
+}
+
+static int PhysObj_ApplyForceCenter (lua_State *L) {
+  luaL_checkphysobject(L, 1)->ApplyForceCenter(luaL_checkvector(L, 2));
+  return 0;
+}
+
+static int PhysObj_SetVelocity (lua_State *L) {
+  Vector velocity = luaL_checkvector(L, 2);
+  luaL_checkphysobject(L, 1)->SetVelocity(&velocity, NULL);
+  return 0;
+}
+
+static int PhysObj_GetVelocity (lua_State *L) {
+  Vector velocity;
+  luaL_checkphysobject(L, 1)->GetVelocity(&velocity, NULL);
+  lua_pushvector(L, velocity);
+  return 1;
+}
+
+static int PhysObj_GetMass (lua_State *L) {
+  lua_pushnumber(L, luaL_checkphysobject(L, 1)->GetMass());
+  return 1;
+}
+
+static int PhysObj_SetMass (lua_State *L) {
+  float mass = luaL_checknumber(L, 2);
+  luaL_argcheck(L, mass > 0 && mass <= 50000, 2, "mass out of range");
+  luaL_checkphysobject(L, 1)->SetMass(mass);
+  return 0;
+}
+
+static const luaL_Reg PhysObj_methods[] = {
+  {"Wake", PhysObj_Wake},
+  {"Sleep", PhysObj_Sleep},
+  {"EnableMotion", PhysObj_EnableMotion},
+  {"EnableGravity", PhysObj_EnableGravity},
+  {"ApplyForceCenter", PhysObj_ApplyForceCenter},
+  {"SetVelocity", PhysObj_SetVelocity},
+  {"GetVelocity", PhysObj_GetVelocity},
+  {"GetMass", PhysObj_GetMass},
+  {"SetMass", PhysObj_SetMass},
+  {NULL, NULL}
+};
+
+static int CBaseEntity_VPhysicsInitNormal (lua_State *L) {
+  CBaseEntity *pEntity = luaL_checkentity(L, 1);
+  pEntity->VPhysicsInitNormal((SolidType_t)luaL_checkint(L, 2), luaL_checkint(L, 3), luaL_checkboolean(L, 4) != 0);
+  lua_pushphysicsobject(L, pEntity);
+  return 1;
+}
+
+static int CBaseEntity_VPhysicsGetObject (lua_State *L) {
+  lua_pushphysicsobject(L, luaL_checkentity(L, 1));
+  return 1;
+}
+
 static const luaL_Reg CBaseEntitymeta[] = {
   {"RecalcHasPlayerChildBit", CBaseEntity_RecalcHasPlayerChildBit},
   {"DoesHavePlayerChild", CBaseEntity_DoesHavePlayerChild},
@@ -684,6 +782,8 @@ static const luaL_Reg CBaseEntitymeta[] = {
   {"CanBeHitByMeleeAttack", CBaseEntity_CanBeHitByMeleeAttack},
   {"OnTakeDamage", CBaseEntity_OnTakeDamage},
   {"TakeDamage", CBaseEntity_TakeDamage},
+  {"VPhysicsInitNormal", CBaseEntity_VPhysicsInitNormal},
+  {"VPhysicsGetObject", CBaseEntity_VPhysicsGetObject},
   {"TakeHealth", CBaseEntity_TakeHealth},
   {"Event_Killed", CBaseEntity_Event_Killed},
   {"Event_KilledOther", CBaseEntity_Event_KilledOther},
@@ -760,6 +860,12 @@ static const luaL_Reg CBaseEntitymeta[] = {
 ** Open CBaseEntity object
 */
 LUALIB_API int luaopen_CBaseEntity (lua_State *L) {
+  luaL_newmetatable(L, LUA_PHYSOBJECT);
+  luaL_register(L, NULL, PhysObj_methods);
+  lua_pushvalue(L, -1);
+  lua_setfield(L, -2, "__index");
+  lua_pop(L, 1);
+
   luaL_getmetatable(L, "CBaseEntity");
   if (lua_isnoneornil(L, -1)) {
     lua_pop(L, 1);

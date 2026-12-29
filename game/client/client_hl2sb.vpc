@@ -17,6 +17,12 @@ $Project "Client (HL2SB)"
 {
 	$Folder "Lua"
 	{
+		$File	"$SRCDIR\game\shared\basescripted.cpp"
+		$File	"$SRCDIR\game\shared\basescripted.h"
+		$File	"$SRCDIR\game\shared\hl2mp\weapon_hl2mpbase_scriptedweapon.cpp"
+		$File	"$SRCDIR\game\shared\hl2mp\weapon_hl2mpbase_scriptedweapon.h"
+		$File	"$SRCDIR\game\shared\mountaddons.cpp"
+		$File	"$SRCDIR\game\shared\mountaddons.h"
 		$File	"$SRCDIR\game\shared\lentity.cpp"
 		$File	"$SRCDIR\game\shared\lrecipientfilter_shared.cpp"
 		$File	"$SRCDIR\game\shared\lbaseentity_shared.cpp"

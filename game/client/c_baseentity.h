@@ -857,6 +857,10 @@ public:
 public:
 	void							SetSize( const Vector &vecMin, const Vector &vecMax ); // UTIL_SetSize( pev, mins, maxs );
 	char const						*GetClassname( void );
+#if defined( LUA_SDK )
+	// the script's name for a scripted entity or weapon, else NULL
+	virtual const char				*GetLuaClassname( void ) { return NULL; }
+#endif
 	char const						*GetDebugName( void );
 	static int						PrecacheModel( const char *name ); 
 	static bool						PrecacheSound( const char *name );
