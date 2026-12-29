@@ -40,6 +40,10 @@
 #include "ragdoll.h"
 #else
 #include "physics_prop_ragdoll.h"
+#ifdef HL2SB
+#include "ai_basenpc.h"
+#include "ai_navigator.h"
+#endif
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -53,6 +57,20 @@ static int g_physgunGlow;
 #define PHYSGUN_BEAM_GLOW		"sprites/physglow.vmt"
 
 #define	PHYSGUN_SKIN	1
+
+#ifdef HL2SB
+// An NPC's physics object only follows the NPC, pushing it does nothing: the
+// sandbox carries the NPC itself. Those that move by physics (manhacks, floor
+// turrets) are carried like props.
+static bool IsDraggableNPC( CBaseEntity *pEntity )
+{
+	if ( !pEntity || !pEntity->IsNPC() || !pEntity->IsAlive() || pEntity->GetMoveParent() )
+		return false;
+	MoveType_t type = pEntity->GetMoveType();
+	// MOVETYPE_NONE: held by another physgun
+	return type == MOVETYPE_STEP || type == MOVETYPE_FLY || type == MOVETYPE_FLYGRAVITY;
+}
+#endif
 
 class CWeaponGravityGun;
 
@@ -514,6 +532,17 @@ private:
 
 	CGravControllerPoint		m_gravCallback;
 
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+	void		DragStart( CBaseEntity *pNPC, const Vector &vecGrab );
+	void		DragUpdate( void );
+	void		DragEnd( void );
+	bool		m_bDragNPC;
+	int			m_nDragMoveType;
+	Vector		m_vecDragOffset;	// from the point grabbed to the NPC's origin
+	Vector		m_vecDragSafe;		// where it last fitted
+	EHANDLE		m_hDragged;
+#endif
+
 	bool		m_bInWeapon1;
 	bool		m_bInWeapon2;
 
@@ -603,6 +632,13 @@ BEGIN_DATADESC( CWeaponGravityGun )
 	DEFINE_EMBEDDED( m_gravCallback ),
 	// Physptrs can't be saved in embedded classes..
 	DEFINE_PHYSPTR( m_gravCallback.m_controller ),
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+	DEFINE_FIELD( m_bDragNPC, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_nDragMoveType, FIELD_INTEGER ),
+	DEFINE_FIELD( m_vecDragOffset, FIELD_VECTOR ),
+	DEFINE_FIELD( m_vecDragSafe, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( m_hDragged, FIELD_EHANDLE ),
+#endif
 
 END_DATADESC()
 
@@ -630,6 +666,10 @@ CWeaponGravityGun::CWeaponGravityGun()
 	m_sndLockedOn = NULL;
 	m_sndLightObject = NULL;
 	m_sndHeavyObject = NULL;
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+	m_bDragNPC = false;
+	m_nDragMoveType = MOVETYPE_STEP;
+#endif
 #ifdef ARGG
 	m_bIsCurrentlyRotating = false;
 #endif
@@ -860,6 +900,10 @@ void CWeaponGravityGun::EffectUpdate( void )
 		}
 
 		IPhysicsObject *pPhys = GetPhysObjFromPhysicsBone( pObject, m_physicsBone );
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+		if ( m_bDragNPC )
+			pPhys = NULL;
+#endif
 		if ( pPhys )
 		{
 			if ( pPhys->IsAsleep() )
@@ -1059,9 +1103,128 @@ void CWeaponGravityGun::EffectDestroy( void )
 	DetachObject();
 }
 
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+void CWeaponGravityGun::DragStart( CBaseEntity *pEntity, const Vector &vecGrab )
+{
+	CAI_BaseNPC *pNPC = pEntity->MyNPCPointer();
+	m_bDragNPC = true;
+	m_hDragged = pEntity;
+	m_nDragMoveType = pEntity->GetMoveType();
+	m_vecDragOffset = pEntity->GetAbsOrigin() - vecGrab;
+	m_vecDragSafe = pEntity->GetAbsOrigin();
+	pEntity->SetMoveType( MOVETYPE_NONE );
+	pEntity->SetGroundEntity( NULL );
+	if ( pNPC )
+	{
+		pNPC->GetNavigator()->StopMoving();
+		pNPC->GetNavigator()->ClearGoal();
+	}
+}
+
+// moves the NPC towards where it is held, stopping at walls and floors
+void CWeaponGravityGun::DragUpdate( void )
+{
+	CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+	CBaseEntity *pEntity = m_hDragged;
+	if ( !pPlayer || !pPlayer->IsAlive() )
+	{
+		EffectDestroy();
+		SoundDestroy();
+		return;
+	}
+	if ( !pEntity || !pEntity->IsAlive() )
+	{
+		DetachObject();
+		return;
+	}
+
+	Vector forward;
+	pPlayer->EyeVectors( &forward );
+	Vector target = pPlayer->Weapon_ShootPosition() + forward * m_distance + m_vecDragOffset;
+	Vector pos = pEntity->GetAbsOrigin();
+	Vector next = pos + ( target - pos ) * MIN( 1.0f, gpGlobals->frametime * 15.0f );
+	m_movementLength = ( next - pos ).Length();
+
+	CTraceFilterSkipTwoEntities filter( pEntity, pPlayer, COLLISION_GROUP_NONE );
+	// twice: the second time along what the first ran into
+	for ( int i = 0; i < 2; i++ )
+	{
+		trace_t tr;
+		UTIL_TraceEntity( pEntity, pos, next, MASK_NPCSOLID, &filter, &tr );
+		if ( tr.startsolid )
+		{
+			// already stuck in something: only out of it
+			UTIL_TraceEntity( pEntity, next, next, MASK_NPCSOLID, &filter, &tr );
+			if ( !tr.startsolid )
+				pos = next;
+			break;
+		}
+		Vector rest = next - tr.endpos;
+		pos = tr.endpos;
+		if ( tr.fraction == 1.0f )
+			break;
+		next = pos + rest - tr.plane.normal * DotProduct( rest, tr.plane.normal );
+	}
+
+	trace_t fits;
+	UTIL_TraceEntity( pEntity, pos, pos, MASK_NPCSOLID, &filter, &fits );
+	if ( !fits.startsolid )
+		m_vecDragSafe = pos;
+
+	pEntity->SetAbsOrigin( pos );
+	pEntity->SetAbsVelocity( vec3_origin );
+	pEntity->SetGroundEntity( NULL );
+	pEntity->UpdatePhysicsShadowToCurrentPosition( gpGlobals->frametime );
+	CAI_BaseNPC *pNPC = pEntity->MyNPCPointer();
+	if ( pNPC )
+		pNPC->GetNavigator()->StopMoving();
+}
+
+// lets the NPC go: it falls from where it is and carries on
+void CWeaponGravityGun::DragEnd( void )
+{
+	CBaseEntity *pEntity = m_hDragged;
+	m_bDragNPC = false;
+	m_hDragged = NULL;
+	if ( !pEntity )
+		return;
+
+	if ( pEntity->GetMoveType() == MOVETYPE_NONE )
+		pEntity->SetMoveType( (MoveType_t)m_nDragMoveType );
+	if ( !pEntity->IsAlive() )
+		return;
+
+	CTraceFilterSkipTwoEntities filter( pEntity, GetOwner(), COLLISION_GROUP_NONE );
+	trace_t tr;
+	UTIL_TraceEntity( pEntity, pEntity->GetAbsOrigin(), pEntity->GetAbsOrigin(), MASK_NPCSOLID, &filter, &tr );
+	if ( tr.startsolid )
+		pEntity->SetAbsOrigin( m_vecDragSafe );
+
+	pEntity->SetAbsVelocity( vec3_origin );
+	pEntity->SetBaseVelocity( vec3_origin );
+	pEntity->SetGroundEntity( NULL );
+	pEntity->UpdatePhysicsShadowToCurrentPosition( 0 );
+	CAI_BaseNPC *pNPC = pEntity->MyNPCPointer();
+	if ( pNPC )
+	{
+		pNPC->GetNavigator()->StopMoving();
+		pNPC->GetNavigator()->ClearGoal();
+		pNPC->SetCondition( COND_NEW_ENEMY );
+	}
+}
+#endif
+
 void CWeaponGravityGun::UpdateObject( void )
 {
 	CBasePlayer *pPlayer = ToBasePlayer( GetOwner() );
+
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+	if ( m_bDragNPC )
+	{
+		DragUpdate();
+		return;
+	}
+#endif
 
 	CBaseEntity *pObject = m_hObject;
 	if ( !pObject )
@@ -1076,6 +1239,16 @@ void CWeaponGravityGun::UpdateObject( void )
 
 void CWeaponGravityGun::DetachObject( void )
 {
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+	if ( m_bDragNPC )
+	{
+		DragEnd();
+		m_hObject = NULL;
+		m_physicsBone = 0;
+		return;
+	}
+#endif
+
 	if ( !m_hObject && m_gravCallback.m_controller )
 	{
 		m_gravCallback.DetachEntity();
@@ -1112,6 +1285,21 @@ void CWeaponGravityGun::AttachObject( CBaseEntity *pObject, IPhysicsObject *pPhy
 	m_hObject = pObject;
 	m_physicsBone = physicsbone;
 	m_useDown = false;
+#ifdef HL2SB
+	if ( IsDraggableNPC( pObject ) )
+	{
+		m_distance = distance;
+		m_physicsBone = 0;
+		Vector local;
+		pObject->WorldToEntitySpace( end, &local );
+		m_worldPosition = local;
+		m_originalObjectPosition = pObject->GetAbsOrigin();
+#ifndef CLIENT_DLL
+		DragStart( pObject, end );
+#endif
+		return;
+	}
+#endif
 	if ( pPhysics && pObject->GetMoveType() == MOVETYPE_VPHYSICS )
 	{
 		m_distance = distance;
