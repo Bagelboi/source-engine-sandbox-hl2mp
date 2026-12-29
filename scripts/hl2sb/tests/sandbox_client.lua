@@ -19,5 +19,12 @@ engine.RequestSandbox("spawn", "prop", "melon")
 gBuildMenuInterface:ShowPanel(true)
 SBMenu.tab = "prop"
 gBuildMenuInterface:Update()
+-- DoClick works on a button the mouse cannot reach, so look at that too
+T.ok("menu_takes_mouse", "every button of the menu can be clicked", function()
+  for i, b in ipairs(gBuildMenuInterface.buttons) do
+    if not b:IsMouseInputEnabled() then return false, "button " .. i end
+  end
+  return #gBuildMenuInterface.buttons > 0, #gBuildMenuInterface.buttons
+end)
 gBuildMenuInterface.buttons[3]:DoClick()
 T.done("sandbox_client")

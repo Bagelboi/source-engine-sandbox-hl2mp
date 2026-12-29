@@ -224,6 +224,7 @@ client sandbox_client request_newline map2
 client sandbox_client request_too_long map2
 client sandbox_client command_not_ours map2
 client sandbox_client find_sibling_safe map2
+client sandbox_client menu_takes_mouse map2
 server sandbox_after client_request_arrived map2
 client sandbox_client_after menu_click map2
 server tools toolgun_loadout map2

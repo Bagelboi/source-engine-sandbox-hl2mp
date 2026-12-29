@@ -63,6 +63,8 @@ function CBuildMenu:Button( text, x, y, w, h, action, selected )
   local b = self.buttons[ i ]
   if ( not b ) then
     b = vgui.Button( self, "sb" .. i, "", self, "b" .. i )
+    -- a new panel copies this from its parent, and the closed menu has it off
+    b:SetMouseInputEnabled( true )
     self.buttons[ i ] = b
   end
   local s = ScreenHeight() / 480
