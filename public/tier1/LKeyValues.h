@@ -36,7 +36,8 @@ LUALIB_API lua_KeyValues *(luaL_optkeyvalues) (lua_State *L, int narg,
                                                              lua_KeyValues *def);
 
 
-// frees everything scripts made, call after lua_close
-void ResetKeyValuesDatabase( void );
+// frees what the closed state's scripts made, call after lua_close with the
+// lua_topointer of its registry
+void ResetKeyValuesDatabase( const void *pRegistry );
 
 #endif // LKEYVALUES_H

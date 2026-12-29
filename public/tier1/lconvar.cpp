@@ -146,10 +146,20 @@ static const char *luaL_checkcommandname (lua_State *L, int narg) {
   return name;
 }
 
+#ifdef CLIENT_DLL
+// commands made by the main menu scripts, dispatched in their state
+static CUtlVector< ConCommandBase * > s_GameUICommands;
+#endif
+
 void CC_ConCommand( const CCommand& args )
 {
+	lua_State *pState = L;
+#ifdef CLIENT_DLL
+	if ( s_GameUICommands.Find( cvar->FindCommandBase( args[0] ) ) != s_GameUICommands.InvalidIndex() )
+		pState = LGameUI;
+#endif
 	// the command outlives the Lua state that made it
-	if ( !L )
+	if ( !pState )
 		return;
 
 	MDLCACHE_CRITICAL_SECTION();
@@ -160,23 +170,27 @@ void CC_ConCommand( const CCommand& args )
 	CBasePlayer *pPlayer = UTIL_GetCommandClient();
 #endif
 
-	lua_getglobal( L, "concommand" );
-	if ( lua_istable( L, -1 ) )
+	lua_getglobal( pState, "concommand" );
+	if ( lua_istable( pState, -1 ) )
 	{
-		lua_getfield( L, -1, "Dispatch" );
-		if ( lua_isfunction( L, -1 ) )
+		lua_getfield( pState, -1, "Dispatch" );
+		if ( lua_isfunction( pState, -1 ) )
 		{
-			lua_remove( L, -2 );
-			lua_pushplayer( L, pPlayer );
-			lua_pushstring( L, args[0] );
-			lua_pushstring( L, args.ArgS() );
-			luasrc_pcall( L, 3, 0, 0 );
+			lua_remove( pState, -2 );
+			// the main menu state has no player type
+			if ( pState == L )
+				lua_pushplayer( pState, pPlayer );
+			else
+				lua_pushnil( pState );
+			lua_pushstring( pState, args[0] );
+			lua_pushstring( pState, args.ArgS() );
+			luasrc_pcall( pState, 3, 0, 0 );
 		}
 		else
-			lua_pop( L, 2 );
+			lua_pop( pState, 2 );
 	}
 	else
-		lua_pop( L, 1 );
+		lua_pop( pState, 1 );
 }
 
 static int luasrc_ConCommand (lua_State *L) {
@@ -195,6 +209,10 @@ static int luasrc_ConCommand (lua_State *L) {
 #endif
   ConCommand *pConCommand = new ConCommand(strdup(pName), CC_ConCommand, strdup(pHelp), flags, NULL);
   s_OwnCommands.AddToTail( pConCommand );
+#ifdef CLIENT_DLL
+  if (LGameUI && lua_topointer(L, LUA_REGISTRYINDEX) == lua_topointer(LGameUI, LUA_REGISTRYINDEX))
+    s_GameUICommands.AddToTail( pConCommand );
+#endif
   lua_pushconcommand(L, pConCommand);
   return 1;
 }

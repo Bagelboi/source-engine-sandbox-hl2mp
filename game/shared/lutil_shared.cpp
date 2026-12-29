@@ -13,6 +13,10 @@
 #include "lgametrace.h"
 #include "mathlib/lvector.h"
 
+#ifdef CLIENT_DLL
+#include <vgui/lvgui.h>
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -139,7 +143,30 @@ static int luasrc_UTIL_PlayerByIndex (lua_State *L) {
 }
 
 
+#ifdef CLIENT_DLL
+static int luasrc_ScreenWidth (lua_State *L) {
+  lua_pushinteger(L, ScreenWidth());
+  return 1;
+}
+
+static int luasrc_ScreenHeight (lua_State *L) {
+  lua_pushinteger(L, ScreenHeight());
+  return 1;
+}
+
+static int luasrc_UTIL_ComputeStringWidth (lua_State *L) {
+  vgui::HFont font = luaL_checkfont(L, 1);
+  lua_pushinteger(L, UTIL_ComputeStringWidth(font, luaL_checkstring(L, 2)));
+  return 1;
+}
+#endif
+
 static const luaL_Reg util_funcs[] = {
+#ifdef CLIENT_DLL
+  {"ScreenWidth",  luasrc_ScreenWidth},
+  {"ScreenHeight",  luasrc_ScreenHeight},
+  {"ComputeStringWidth",  luasrc_UTIL_ComputeStringWidth},
+#endif
   // {"UTIL_VecToYaw",  luasrc_UTIL_VecToYaw},
   {"VecToYaw",  luasrc_UTIL_VecToYaw},
   // {"UTIL_VecToPitch",  luasrc_UTIL_VecToPitch},

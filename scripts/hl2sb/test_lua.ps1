@@ -234,6 +234,20 @@ try {
 			$null = Expect-Log "$phase.server_physgun_npc_finished" "@@DONE\|$phase\|server\|physgun_npc" $from 30
 		}
 
+		# VGUI bindings and the build menu, once is enough
+		if ($phase -eq 'map1') {
+			$from = Get-LineCount
+			Send-Game 'lua_dofile_cl tests/vgui_client.lua'
+			$null = Expect-Log "$phase.client_vgui_finished" "@@DONE\|$phase\|client\|vgui_client$" $from 30
+			Start-Sleep -Seconds 1
+			Send-Game '+buildmenu'
+			Start-Sleep -Seconds 1
+			$from = Get-LineCount
+			Send-Game 'lua_dofile_cl tests/vgui_client_after.lua'
+			$null = Expect-Log "$phase.client_vgui_after_finished" "@@DONE\|$phase\|client\|vgui_client_after" $from 30
+			Send-Game '-buildmenu'
+		}
+
 		# scripted entities and weapons; the objects stay for the map change
 		Send-Game 'sv_cheats 1'
 		Send-Game 'ent_create prop_example'
@@ -336,14 +350,14 @@ finally {
 		}
 
 		# errors other than the ones the tests provoke on purpose
-		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|module ''surface'' not found|module ''vgui'' not found|buildmenu\.lua:9:|boom_script'
+		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|boom_script'
 		$unexpected = @($lines | Where-Object { $_ -match '\] (error: |PANIC)' -and $_ -notmatch $provoked })
 		$shown = if ($unexpected.Count) { $unexpected -join ' // ' } else { 'none' }
 		Add-Result ($unexpected.Count -eq 0) 'log.no_unexpected_errors' 'none' $shown
 
 		# hook.lua warns about failing hooks and gamemode functions. Expected: the one
-		# the tests add, and the client panels that need VGUI
-		$warnings = @($lines | Where-Object { $_ -match '\] warning: ' -and $_ -notmatch 'boom_hook|GAMEMODE: ''Initialize'' Failed: .*vgui' })
+		# the tests add
+		$warnings = @($lines | Where-Object { $_ -match '\] warning: ' -and $_ -notmatch 'boom_hook' })
 		$shown = if ($warnings.Count) { $warnings -join ' // ' } else { 'none' }
 		Add-Result ($warnings.Count -eq 0) 'log.no_unexpected_warnings' 'none' $shown
 

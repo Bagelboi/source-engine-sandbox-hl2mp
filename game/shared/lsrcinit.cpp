@@ -51,6 +51,21 @@ static const luaL_Reg luasrclibs[] = {
   {LUA_TAKEDAMAGEINFOLIBNAME, luaopen_CTakeDamageInfo},
 #ifdef CLIENT_DLL
   {LUA_FONTFLAGLIBNAME, luaopen_FONTFLAG},
+  {LUA_FONTLIBNAME, luaopen_HFont},
+  {LUA_HSCHEMELIBNAME, luaopen_HScheme},
+  {LUA_ISCHEMELIBNAME, luaopen_IScheme},
+  {LUA_SCHEMELIBNAME, luaopen_scheme},
+  {LUA_SURFACELIBNAME, luaopen_surface},
+  {LUA_INPUTLIBNAME, luaopen_input},
+  {LUA_ENGINEVGUILIBNAME, luaopen_enginevgui},
+  {LUA_PANELLIBNAME, luaopen_Panel},
+  {LUA_VGUILIBNAME, luaopen_EditablePanel},
+  {LUA_VGUILIBNAME, luaopen_vgui_Panel},
+  {LUA_VGUILIBNAME, luaopen_vgui_Frame},
+  {LUA_VGUILIBNAME, luaopen_vgui_Button},
+  {LUA_VGUILIBNAME, luaopen_vgui_CheckButton},
+  {LUA_VGUILIBNAME, luaopen_vgui_PropertyPage},
+  {LUA_VGUILIBNAME, luaopen_vgui_PropertyDialog},
 #endif
 #ifndef CLIENT_DLL
   {LUA_HL2MPPLAYERLIBNAME, luaopen_CHL2MP_Player},

@@ -197,3 +197,9 @@ server scripted_reload weapon_dropped
 server scripted_after weapon_picked_up
 server physgun_npc physgun_given map1
 server physgun_npc npc_spawns map1
+client vgui_client modules map1
+client vgui_client panel_values map1
+client vgui_client panel_not_ours map1
+client vgui_client panel_delete map1
+client vgui_client_after panel_deleted map1
+client vgui_client_after buildmenu map1

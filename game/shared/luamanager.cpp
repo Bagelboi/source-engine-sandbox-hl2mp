@@ -19,6 +19,7 @@
 #include "licvar.h"
 #ifdef CLIENT_DLL
 #include "luasandbox.h"
+#include <vgui_controls/lPanel.h>
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -284,7 +285,8 @@ static void luasrc_restrictentities (lua_State *L) {
 
   static const char *utilPrefixes[] = { "Trace", "SharedRandom", NULL };
   static const char *utilNames[] = { "VecToYaw", "VecToPitch", "YawToVector", "PointContents", "IsLowViolence",
-    "ShouldShowBlood", "IsSpaceEmpty", "PlayerByIndex", "EntityHasMatchingRootParent", NULL };
+    "ShouldShowBlood", "IsSpaceEmpty", "PlayerByIndex", "EntityHasMatchingRootParent",
+    "ScreenWidth", "ScreenHeight", "ComputeStringWidth", NULL };
   lua_getglobal(L, "UTIL");
   luasrc_keeponly(L, utilPrefixes, utilNames);
   lua_pop(L, 1);
@@ -478,6 +480,11 @@ void luasrc_setmodulepaths(lua_State *L) {
 }
 
 #ifdef CLIENT_DLL
+static int luasrc_nosave (lua_State *L_) {
+  lua_pushboolean(L_, 0);
+  return 1;
+}
+
 void luasrc_init_gameui (void) {
   LGameUI = luaL_newstate();
   s_pGameUIRegistry = lua_topointer(LGameUI, LUA_REGISTRYINDEX);
@@ -491,25 +498,35 @@ void luasrc_init_gameui (void) {
 
   luasrc_setmodulepaths(LGameUI);
 
-#ifdef HL2SB_LUA_FULL
-  luaopen_ConCommand(LGameUI);
-  luaopen_dbg(LGameUI);
-  luaopen_engine(LGameUI);
-  luaopen_enginevgui(LGameUI);
-  luaopen_FCVAR(LGameUI);
-  luaopen_KeyValues(LGameUI);
-  luaopen_Panel(LGameUI);
-  luaopen_surface(LGameUI);
-  luaopen_vgui(LGameUI);
-#endif // HL2SB_LUA_FULL
+  // what the main menu scripts need, nothing that touches the game
+  static const lua_CFunction gameui[] = {
+    luaopen_Color, luaopen_ConCommand, luaopen_dbg, luaopen_engine, luaopen_enginevgui, luaopen_FCVAR,
+    luaopen_KeyValues, luaopen_HFont, luaopen_HScheme, luaopen_IScheme, luaopen_scheme, luaopen_surface,
+    luaopen_FONTFLAG, luaopen_input, luaopen_Panel, luaopen_EditablePanel, luaopen_vgui_Panel,
+    luaopen_vgui_Frame, luaopen_vgui_Button, luaopen_vgui_CheckButton, luaopen_vgui_PropertyPage,
+    luaopen_vgui_PropertyDialog
+  };
+  for (int i = 0; i < (int)ARRAYSIZE( gameui ); i++) {
+    lua_pushcfunction(LGameUI, gameui[i]);
+    lua_call(LGameUI, 0, 0);
+  }
+  // the content dialog saves the Steam games to mount. There is no mounting and
+  // client scripts write no files, so saving only reports failure
+  lua_getfield(LGameUI, LUA_REGISTRYINDEX, "KeyValues");
+  lua_pushcfunction(LGameUI, luasrc_nosave);
+  lua_setfield(LGameUI, -2, "SaveToFile");
+  lua_pop(LGameUI, 1);
 
   luasrc_copyregistry(LGameUI);
   luasrc_hookstate(LGameUI);
 }
 
 void luasrc_shutdown_gameui (void) {
+  luasrc_releasepanels(LGameUI);
   luasrc_log(LGameUI, "state shutdown");
+  const void *pRegistry = lua_topointer(LGameUI, LUA_REGISTRYINDEX);
   lua_close(LGameUI);
+  ResetKeyValuesDatabase(pRegistry);
   LGameUI = NULL;
   s_pGameUIRegistry = NULL;
 }
@@ -564,10 +581,14 @@ void luasrc_shutdown (void) {
 
   RemoveGlobalChangeCallbacks();
 
+#ifdef CLIENT_DLL
+  luasrc_releasepanels(L);
+#endif
   luasrc_log(L, "state shutdown");
+  const void *pRegistry = lua_topointer(L, LUA_REGISTRYINDEX);
   lua_close(L);
   L = NULL;
-  ResetKeyValuesDatabase();
+  ResetKeyValuesDatabase(pRegistry);
 }
 
 LUA_API int luasrc_dostring (lua_State *L, const char *string) {
@@ -634,6 +655,28 @@ LUA_API int luasrc_pcall (lua_State *L, int nargs, int nresults, int errfunc) {
   }
   s_bSuppress = false;
   return iError;
+}
+
+bool luasrc_canhookpanel (lua_State *L_) {
+  return L_ != NULL && ThreadInMainThread();
+}
+
+bool luasrc_beginpanelmethod (lua_State *L_, int ref, const char *name) {
+  if (ref == LUA_NOREF || !lua_checkstack(L_, 32))
+    return false;
+  lua_rawgeti(L_, LUA_REGISTRYINDEX, ref);
+  if (!lua_istable(L_, -1)) {
+    lua_pop(L_, 1);
+    return false;
+  }
+  lua_pushstring(L_, name);
+  lua_rawget(L_, -2);
+  lua_remove(L_, -2);
+  if (!lua_isfunction(L_, -1)) {
+    lua_pop(L_, 1);
+    return false;
+  }
+  return true;
 }
 
 bool luasrc_canhook (void) {

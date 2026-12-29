@@ -188,6 +188,16 @@ LUALIB_API int (luaopen_VMatrix) (lua_State *L);
 
 LUALIB_API int (luaopen_EntityValues) (lua_State *L);
 
+#ifdef CLIENT_DLL
+LUALIB_API int (luaopen_EditablePanel) (lua_State *L);
+LUALIB_API int (luaopen_vgui_Panel) (lua_State *L);
+LUALIB_API int (luaopen_vgui_Frame) (lua_State *L);
+LUALIB_API int (luaopen_vgui_Button) (lua_State *L);
+LUALIB_API int (luaopen_vgui_CheckButton) (lua_State *L);
+LUALIB_API int (luaopen_vgui_PropertyPage) (lua_State *L);
+LUALIB_API int (luaopen_vgui_PropertyDialog) (lua_State *L);
+#endif
+
 /* open all Source Engine libraries */
 LUALIB_API void (luasrc_openlibs) (lua_State *L); 
 

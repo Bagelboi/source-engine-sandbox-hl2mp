@@ -1092,6 +1092,11 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 
 	VGui_CreateGlobalPanels();
 
+#ifdef LUA_SDK
+	luasrc_init_gameui();
+	luasrc_dofolder( LGameUI, LUA_PATH_GAMEUI );
+#endif
+
 	InitSmokeFogOverlay();
 
 	// Register user messages..
@@ -1238,6 +1243,10 @@ void CHLClient::Shutdown( void )
 	IGameSystem::ShutdownAllSystems();
 	
 	gHUD.Shutdown();
+#ifdef LUA_SDK
+	// before VGui_Shutdown, which deletes the marked panels
+	luasrc_shutdown_gameui();
+#endif
 	VGui_Shutdown();
 	gTouch.Shutdown();
 

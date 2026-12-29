@@ -64,6 +64,10 @@
 
 // true if Lua is up and this is the thread it runs on
 bool        luasrc_canhook (void);
+// false once the panel's state has been closed (L is NULL then)
+bool        luasrc_canhookpanel (lua_State *L);
+// pushes the method the script stored on a panel, false if there is none
+bool        luasrc_beginpanelmethod (lua_State *L, int ref, const char *name);
 bool        luasrc_beginhook (lua_State *L, const char *name);
 void        luasrc_endcall (lua_State *L, int nargs, int nresults);
 void        luasrc_pushnils (lua_State *L, int n);
@@ -134,22 +138,17 @@ bool        luasrc_gamemodehas (const char *name);
       luasrc_pushnils(L, nresults); \
   }
 
+// panel methods, the classes are CLuaPanel (lPanel.h)
 #define BEGIN_LUA_CALL_PANEL_METHOD(functionName) \
-  if (m_nTableReference >= 0) { \
-    lua_getref(m_lua_State, m_nTableReference); \
-    lua_getfield(m_lua_State, -1, functionName); \
-    lua_remove(m_lua_State, -2); \
-    if (lua_isfunction(m_lua_State, -1)) { \
-      int args = 0; \
-	  lua_pushpanel(m_lua_State, this); \
-	  ++args;
+  if (luasrc_canhookpanel(m_lua_State)) { \
+    if (luasrc_beginpanelmethod(m_lua_State, m_nTableReference, functionName)) { \
+      lua_pushpanel(m_lua_State, this);
 
 #define END_LUA_CALL_PANEL_METHOD(nArgs, nresults) \
-	  args += nArgs; \
-	  luasrc_pcall(m_lua_State, args, nresults, 0); \
+      luasrc_endcall(m_lua_State, (nArgs) + 1, nresults); \
     } \
     else \
-      lua_pop(m_lua_State, 1); \
+      luasrc_pushnils(m_lua_State, nresults); \
   }
 
 // The RETURN_LUA_ macros take one result off the stack and return it from the
@@ -163,15 +162,11 @@ bool        luasrc_gamemodehas (const char *name);
   }
 
 #define RETURN_LUA_PANEL_NONE() \
-  if (lua_gettop(m_lua_State) == 1) { \
-    if (lua_isboolean(m_lua_State, -1)) { \
-	  bool res = (bool)luaL_checkboolean(m_lua_State, -1); \
-	  lua_pop(m_lua_State, 1); \
-	  if (!res) \
-	    return; \
-	} \
-    else \
-	  lua_pop(m_lua_State, 1); \
+  if (luasrc_canhookpanel(m_lua_State)) { \
+    bool bStop = lua_isboolean(m_lua_State, -1) && !lua_toboolean(m_lua_State, -1); \
+    lua_pop(m_lua_State, 1); \
+    if (bStop) \
+      return; \
   }
 
 #define RETURN_LUA_VALUE_IF(condition, type, value) \
@@ -188,14 +183,13 @@ bool        luasrc_gamemodehas (const char *name);
   RETURN_LUA_VALUE_IF(lua_isboolean(L, -1), bool, lua_toboolean(L, -1) != 0)
 
 #define RETURN_LUA_PANEL_BOOLEAN() \
-  if (lua_gettop(m_lua_State) == 1) { \
+  if (luasrc_canhookpanel(m_lua_State)) { \
     if (lua_isboolean(m_lua_State, -1)) { \
-	  bool res = (bool)luaL_checkboolean(m_lua_State, -1); \
-	  lua_pop(m_lua_State, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(m_lua_State, 1); \
+      bool res = lua_toboolean(m_lua_State, -1) != 0; \
+      lua_pop(m_lua_State, 1); \
+      return res; \
+    } \
+    lua_pop(m_lua_State, 1); \
   }
 
 #define RETURN_LUA_NUMBER() \

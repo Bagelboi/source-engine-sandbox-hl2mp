@@ -18,6 +18,10 @@
 #include "hl2mpclientscoreboard.h"
 #include "hl2mptextwindow.h"
 #include "ienginevgui.h"
+#ifdef LUA_SDK
+#include "scripted_controls/scriptedhudviewport.h"
+#include "scripted_controls/scriptedclientluapanel.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -96,8 +100,14 @@ IViewPortPanel* CHudViewport::CreatePanelByName( const char *szPanelName )
 //-----------------------------------------------------------------------------
 ClientModeHL2MPNormal::ClientModeHL2MPNormal()
 {
+#ifdef LUA_SDK
+	m_pScriptedViewport = new CScriptedHudViewport();
+#endif
 	m_pViewport = new CHudViewport();
 	m_pViewport->Start( gameuifuncs, gameeventmanager );
+#ifdef LUA_SDK
+	m_pClientLuaPanel = new CScriptedClientLuaPanel();
+#endif
 }
 
 
@@ -123,6 +133,3 @@ void ClientModeHL2MPNormal::Init()
 		Warning( "Couldn't load combine panel scheme!\n" );
 	}
 }
-
-
-

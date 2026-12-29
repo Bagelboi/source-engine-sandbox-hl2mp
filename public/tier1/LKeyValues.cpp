@@ -29,9 +29,11 @@ LUA_API lua_KeyValues *lua_tokeyvalues (lua_State *L, int idx) {
 // Every tree made or cut loose by a script has its root here. Scripts keep raw
 // pointers into these trees, so none is freed before the Lua state is closed.
 static CUtlVector< KeyValues * > s_Roots;
+static CUtlVector< const void * > s_RootStates;	// registry of the state, by index
 
-static KeyValues *AddRoot (KeyValues *pKV) {
+static KeyValues *AddRoot (lua_State *L, KeyValues *pKV) {
   s_Roots.AddToTail( pKV );
+  s_RootStates.AddToTail( lua_topointer(L, LUA_REGISTRYINDEX) );
   return pKV;
 }
 
@@ -53,18 +55,23 @@ static KeyValues *luaL_checkrootkeyvalues (lua_State *L, int narg, KeyValues *pP
   return pKV;
 }
 
-static void DetachSubKeys (KeyValues *pKV) {
+static void DetachSubKeys (lua_State *L, KeyValues *pKV) {
   while (KeyValues *pSub = pKV->GetFirstSubKey()) {
     pKV->RemoveSubKey(pSub);
-    AddRoot(pSub);
+    AddRoot(L, pSub);
   }
 }
 
-void ResetKeyValuesDatabase( void )
+void ResetKeyValuesDatabase( const void *pRegistry )
 {
-	for ( int i = 0; i < s_Roots.Count(); i++ )
+	for ( int i = s_Roots.Count() - 1; i >= 0; i-- )
+	{
+		if ( s_RootStates[i] != pRegistry )
+			continue;
 		s_Roots[i]->deleteThis();
-	s_Roots.Purge();
+		s_Roots.Remove( i );
+		s_RootStates.Remove( i );
+	}
 }
 
 
@@ -99,13 +106,15 @@ LUALIB_API lua_KeyValues *luaL_optkeyvalues (lua_State *L, int narg,
 static int KeyValues_AddSubKey (lua_State *L) {
   KeyValues *pKV = luaL_checkkeyvalues(L, 1);
   KeyValues *pSub = luaL_checkrootkeyvalues(L, 2, pKV);
-  s_Roots.FindAndRemove(pSub);
+  int i = s_Roots.Find(pSub);
+  s_Roots.Remove(i);
+  s_RootStates.Remove(i);
   pKV->AddSubKey(pSub);
   return 0;
 }
 
 static int KeyValues_Clear (lua_State *L) {
-  DetachSubKeys(luaL_checkkeyvalues(L, 1));
+  DetachSubKeys(L, luaL_checkkeyvalues(L, 1));
   return 0;
 }
 
@@ -298,7 +307,7 @@ static int KeyValues_LoadFromFile (lua_State *L) {
     bLoaded = pLoaded->LoadFromBuffer(pName, pText, filesystem, pPathID);
     if (bLoaded) {
       // move the contents over, keeping the keys a script may still hold
-      DetachSubKeys(pKV);
+      DetachSubKeys(L, pKV);
       pKV->SetName(pLoaded->GetName());
       while (KeyValues *pSub = pLoaded->GetFirstSubKey()) {
         pLoaded->RemoveSubKey(pSub);
@@ -312,7 +321,7 @@ static int KeyValues_LoadFromFile (lua_State *L) {
 }
 
 static int KeyValues_MakeCopy (lua_State *L) {
-  lua_pushkeyvalues(L, AddRoot(luaL_checkkeyvalues(L, 1)->MakeCopy()));
+  lua_pushkeyvalues(L, AddRoot(L, luaL_checkkeyvalues(L, 1)->MakeCopy()));
   return 1;
 }
 
@@ -322,7 +331,7 @@ static int KeyValues_RemoveSubKey (lua_State *L) {
   for (KeyValues *p = pKV->GetFirstSubKey(); p; p = p->GetNextKey()) {
     if (p == pSub) {
       pKV->RemoveSubKey(pSub);
-      AddRoot(pSub);
+      AddRoot(L, pSub);
       break;
     }
   }
@@ -457,7 +466,7 @@ static int luasrc_KeyValues (lua_State *L) {
     }
   }
   if (pKV)
-    AddRoot(pKV);
+    AddRoot(L, pKV);
   lua_pushkeyvalues(L, pKV);
   return 1;
 }

@@ -71,6 +71,9 @@ protected:
 	void EnableApplyButton(bool bEnable);
 	
 private:
+#ifdef LUA_SDK
+	friend class LPropertyDialog;
+#endif
 	PropertySheet *_propertySheet;
 	Button *_okButton;
 	Button *_cancelButton;
