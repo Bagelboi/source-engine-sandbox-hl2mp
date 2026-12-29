@@ -1,0 +1,136 @@
+-- The lists of the spawn menu, shared by the server (which only spawns what is
+-- in here) and the client (which only shows it). Plain tables: add a line to
+-- add an entry. id: letters, digits, '_' and '-', unique within its list.
+
+local function props( list )
+  local out = {}
+  for _, v in ipairs( list ) do
+    out[ #out + 1 ] = { id = v[ 1 ], name = v[ 2 ], model = "models/" .. v[ 3 ] .. ".mdl" }
+  end
+  return out
+end
+
+SBLists = {}
+
+SBLists.prop = props {
+  { "crate",       "Wood crate",      "props_junk/wood_crate001a" },
+  { "crate_long",  "Long crate",      "props_junk/wood_crate002a" },
+  { "pallet",      "Pallet",          "props_junk/wood_pallet001a" },
+  { "plasticcrate","Plastic crate",   "props_junk/plasticcrate01a" },
+  { "box1",        "Cardboard box",   "props_junk/cardboard_box001a" },
+  { "box2",        "Small box",       "props_junk/cardboard_box004a" },
+  { "oildrum",     "Oil drum",        "props_c17/oildrum001" },
+  { "explosive",   "Explosive drum",  "props_c17/oildrum001_explosive" },
+  { "gascan",      "Gas can",         "props_junk/gascan001a" },
+  { "propane",     "Propane tank",    "props_junk/propane_tank001a" },
+  { "melon",       "Watermelon",      "props_junk/watermelon01" },
+  { "cinder",      "Cinder block",    "props_junk/cinderblock01a" },
+  { "saw",         "Saw blade",       "props_junk/sawblade001a" },
+  { "cone",        "Traffic cone",    "props_junk/trafficcone001a" },
+  { "bucket",      "Metal bucket",    "props_junk/metalbucket01a" },
+  { "ibeam",       "I-beam",          "props_junk/ibeam01a" },
+  { "dumpster",    "Dumpster",        "props_junk/trashdumpster01a" },
+  { "cart",        "Push cart",       "props_junk/pushcart01a" },
+  { "container",   "Cargo container", "props_wasteland/cargo_container01" },
+  { "barricade",   "Barricade",       "props_wasteland/barricade001a" },
+  { "fence",       "Wood fence",      "props_wasteland/wood_fence01a" },
+  { "counter",     "Kitchen counter", "props_wasteland/kitchen_counter001a" },
+  { "bench",       "Bench",           "props_c17/bench01a" },
+  { "chair",       "Chair",           "props_c17/furniturechair001a" },
+  { "table",       "Table",           "props_c17/furnituretable001a" },
+  { "couch",       "Couch",           "props_c17/furniturecouch001a" },
+  { "bed",         "Bed",             "props_c17/furniturebed001a" },
+  { "bath",        "Bathtub",         "props_c17/furniturebathtub001a" },
+  { "fridge",      "Fridge",          "props_c17/furniturefridge001a" },
+  { "lockers",     "Lockers",         "props_c17/lockers001a" },
+  { "desk",        "Desk",            "props_wasteland/controlroom_desk001a" },
+  { "cabinet",     "File cabinet",    "props_wasteland/controlroom_filecabinet002a" },
+  { "radio",       "Radio",           "props_lab/citizenradio" },
+  { "monitor",     "Monitor",         "props_lab/monitor01a" },
+  { "car",         "Car (hatchback)", "props_vehicles/car001a_phy" },
+  { "car2",        "Car (sedan)",     "props_vehicles/car002a_physics" },
+}
+
+SBLists.ragdoll = props {
+  { "male",     "Citizen (male)",   "humans/group01/male_07" },
+  { "female",   "Citizen (female)", "humans/group01/female_02" },
+  { "rebel",    "Rebel",            "humans/group03/male_04" },
+  { "medic",    "Medic",            "humans/group03m/female_01" },
+  { "combine",  "Combine soldier",  "combine_soldier" },
+  { "police",   "Metrocop",         "police" },
+  { "corpse",   "Charred corpse",   "humans/charple01" },
+  { "alyx",     "Alyx",             "alyx" },
+  { "barney",   "Barney",           "barney" },
+  { "kleiner",  "Kleiner",          "kleiner" },
+}
+
+-- weapon: the default one. keys: keyvalues set before the NPC spawns.
+SBLists.npc = {
+  { id = "citizen",    name = "Citizen",          class = "npc_citizen" },
+  { id = "rebel",      name = "Rebel",            class = "npc_citizen", weapon = "weapon_smg1", keys = { citizentype = "3" } },
+  { id = "medic",      name = "Rebel medic",      class = "npc_citizen", weapon = "weapon_smg1", keys = { citizentype = "3", spawnflags = "131076" } },
+  { id = "soldier",    name = "Combine soldier",  class = "npc_combine_s", weapon = "weapon_smg1", keys = { model = "models/combine_soldier.mdl" } },
+  { id = "elite",      name = "Combine elite",    class = "npc_combine_s", weapon = "weapon_ar2", keys = { model = "models/combine_super_soldier.mdl" } },
+  { id = "shotgunner", name = "Combine shotgun",  class = "npc_combine_s", weapon = "weapon_shotgun", keys = { model = "models/combine_soldier.mdl" } },
+  { id = "police",     name = "Metrocop",         class = "npc_metropolice", weapon = "weapon_stunstick" },
+  { id = "zombie",     name = "Zombie",           class = "npc_zombie" },
+  { id = "poisonzombie", name = "Poison zombie",  class = "npc_poisonzombie" },
+  { id = "headcrab",   name = "Headcrab",         class = "npc_headcrab" },
+  { id = "fastcrab",   name = "Fast headcrab",    class = "npc_headcrab_fast" },
+  { id = "blackcrab",  name = "Poison headcrab",  class = "npc_headcrab_black" },
+  { id = "antlion",    name = "Antlion",          class = "npc_antlion" },
+  { id = "vortigaunt", name = "Vortigaunt",       class = "npc_vortigaunt" },
+  { id = "alyx",       name = "Alyx",             class = "npc_alyx", weapon = "weapon_alyxgun" },
+  { id = "barney",     name = "Barney",           class = "npc_barney", weapon = "weapon_pistol" },
+}
+
+-- the choices of the NPC tab and the NPC spawner tool ("default": as above)
+SBLists.npcweapons = { "default", "none", "weapon_pistol", "weapon_smg1", "weapon_ar2", "weapon_shotgun", "weapon_stunstick" }
+
+-- scripted weapons are added to these by themselves
+SBLists.weapon = {
+  { id = "weapon_crowbar",    name = "Crowbar" },
+  { id = "weapon_stunstick",  name = "Stunstick" },
+  { id = "weapon_physcannon", name = "Gravity gun" },
+  { id = "weapon_physgun",    name = "Physics gun" },
+  { id = "weapon_toolgun",    name = "Tool gun" },
+  { id = "weapon_pistol",     name = "Pistol",   ammo = "Pistol",   count = 90 },
+  { id = "weapon_357",        name = ".357",     ammo = "357",      count = 18 },
+  { id = "weapon_smg1",       name = "SMG",      ammo = "SMG1",     count = 135 },
+  { id = "weapon_ar2",        name = "Pulse rifle", ammo = "AR2",   count = 90 },
+  { id = "weapon_shotgun",    name = "Shotgun",  ammo = "Buckshot", count = 30 },
+  { id = "weapon_crossbow",   name = "Crossbow", ammo = "XBowBolt", count = 10 },
+  { id = "weapon_rpg",        name = "RPG",      ammo = "RPG_Round", count = 3 },
+  { id = "weapon_frag",       name = "Grenade",  ammo = "Grenade",  count = 5 },
+  { id = "weapon_slam",       name = "SLAM",     ammo = "slam",     count = 3 },
+}
+
+-- never offered as scripted entities or weapons (bases and internal ones)
+SBLists.hidden = {
+  prop_scripted = true, trigger_scripted = true, trigger_changelevel_scripted = true,
+  weapon_hl2mpbase_scriptedweapon = true, weapon_toolgun = true,
+}
+
+function SBFind( list, id )
+  for _, v in ipairs( list ) do
+    if ( v.id == id ) then return v end
+  end
+end
+
+-- Scripted entities or weapons known to this Lua state, those of addons too,
+-- as { id, name }. kind: "entity" or "weapon".
+function SBScripted( kind )
+  require( kind )
+  local all
+  if ( kind == "entity" ) then all = entity.getentities() else all = weapon.getweapons() end
+  local out = {}
+  for class, t in pairs( all ) do
+    if ( not SBLists.hidden[ class ] and t.Spawnable ~= false and class:match( "^[%w_%-]+$" ) and #class <= 32
+         and ( kind == "weapon" or t.__factory == "CBaseAnimating" ) ) then
+      local name = kind == "weapon" and t.printname or t.PrintName
+      out[ #out + 1 ] = { id = class, name = name or class }
+    end
+  end
+  table.sort( out, function( a, b ) return a.id < b.id end )
+  return out
+end

@@ -1,0 +1,213 @@
+--========= Copyleft © 2010, Team Sandbox, Some rights reserved. ============--
+--
+-- Purpose: the spawn menu. Hold the menu key (+buildmenu).
+--
+--===========================================================================--
+
+require( "vgui" )
+require( "surface" )
+require( "engine" )
+require( "input" )
+
+local ScreenWidth = UTIL.ScreenWidth
+local ScreenHeight = UTIL.ScreenHeight
+
+-- what is selected in the menu, kept while the menu is closed
+SBMenu = SBMenu or { tab = "prop", page = 1, npcweapon = "default" }
+
+local TABS = {
+  { id = "prop", name = "Props" }, { id = "ragdoll", name = "Ragdolls" }, { id = "npc", name = "NPCs" },
+  { id = "weapon", name = "Weapons" }, { id = "sent", name = "Entities" },
+}
+SBMenu.tabs = TABS
+
+local COLUMNS, ROWS = 3, 10
+local BUTTONS = 96
+
+local CBuildMenu = {
+	m_hFonts = {},
+	m_lastx = nil,
+	m_lasty = nil,
+}
+
+local function Send( ... )
+  engine.RequestSandbox( ... )
+end
+SBMenu.Send = Send
+
+-------------------------------------------------------------------------------
+-- Purpose: Constructor
+-------------------------------------------------------------------------------
+function CBuildMenu:Init(pViewPort)
+	self:SetProportional(false);
+	self:SetBounds( 0, 0, ScreenWidth(), ScreenHeight() );
+	self:SetAutoDelete( false );
+	self.m_pViewPort = pViewPort;
+	self:SetVisible( false )
+
+	self.buttons = {}
+	self.actions = {}
+	self.used = 0
+end
+
+function CBuildMenu:ApplySchemeSettings( pScheme )
+	self:SetBgColor( Color( 16, 18, 22, 225 ) );
+end
+
+-- Puts a button at x, y, w, h of a 640x480 layout in the middle of the screen.
+-- Buttons are kept and used again: nothing is made while pages are turned.
+function CBuildMenu:Button( text, x, y, w, h, action, selected )
+  self.used = self.used + 1
+  local i = self.used
+  if ( i > BUTTONS ) then return end
+  local b = self.buttons[ i ]
+  if ( not b ) then
+    b = vgui.Button( self, "sb" .. i, "", self, "b" .. i )
+    self.buttons[ i ] = b
+  end
+  local s = ScreenHeight() / 480
+  local left = math.floor( ( ScreenWidth() - 640 * s ) / 2 )
+  b:SetBounds( left + math.floor( x * s ), math.floor( y * s ), math.floor( w * s ) - 2, math.floor( h * s ) - 2 )
+  -- the scheme decides a button's colours: the selected one is marked in words
+  b:SetText( selected and ( "> " .. text .. " <" ) or text )
+  b:SetVisible( true )
+  self.actions[ "b" .. i ] = action
+  return b
+end
+
+function CBuildMenu:OnCommand( command )
+  local action = self.actions[ command ]
+  if ( action ) then
+    action()
+    self:Update()
+  end
+end
+
+-- the entries of the open tab, as { text, action }
+local function entries()
+  local tab, out = SBMenu.tab, {}
+  local list = SBLists[ tab ]
+  if ( tab == "sent" ) then list = SBScripted( "entity" ) end
+  if ( tab == "weapon" ) then
+    list = {}
+    for _, v in ipairs( SBLists.weapon ) do list[ #list + 1 ] = v end
+    for _, v in ipairs( SBScripted( "weapon" ) ) do list[ #list + 1 ] = v end
+  end
+  for _, v in ipairs( list or {} ) do
+    local action
+    if ( tab == "weapon" ) then action = function() Send( "give", v.id ) end
+    elseif ( tab == "npc" ) then action = function() Send( "spawn", "npc", v.id, SBMenu.npcweapon ) end
+    else action = function() Send( "spawn", tab, v.id ) end end
+    out[ #out + 1 ] = { text = v.name, action = action }
+  end
+  return out
+end
+
+-- a paged grid. Returns nothing; also used by the other tabs.
+function CBuildMenu:Grid( list, columns, x, y, width )
+  local per = columns * ROWS
+  local pages = math.max( 1, math.ceil( #list / per ) )
+  SBMenu.pages = pages
+  SBMenu.page = math.min( math.max( SBMenu.page, 1 ), pages )
+  local first = ( SBMenu.page - 1 ) * per
+  for n = 1, per do
+    local e = list[ first + n ]
+    if ( e ) then
+      local col, row = ( n - 1 ) % columns, math.floor( ( n - 1 ) / columns )
+      self:Button( e.text, x + col * width / columns, y + row * 32, width / columns, 32, e.action, e.selected )
+    end
+  end
+  if ( pages > 1 ) then
+    self:Button( "< Prev", x, y + ROWS * 32 + 4, 80, 28, function() SBMenu.page = SBMenu.page - 1 end )
+    self:Button( "Page " .. SBMenu.page .. "/" .. pages, x + 82, y + ROWS * 32 + 4, 90, 28, function() end )
+    self:Button( "Next >", x + 174, y + ROWS * 32 + 4, 80, 28, function() SBMenu.page = SBMenu.page + 1 end )
+  end
+end
+
+local function cycle( list, value )
+  for i, v in ipairs( list ) do
+    if ( v == value ) then return list[ i % #list + 1 ] end
+  end
+  return list[ 1 ]
+end
+SBMenu.Cycle = cycle
+
+function CBuildMenu:Update()
+  self.used = 0
+  self.actions = {}
+  local width = 640 / #TABS
+  for i, t in ipairs( TABS ) do
+    self:Button( t.name, ( i - 1 ) * width, 36, width, 32, function() SBMenu.tab = t.id; SBMenu.page = 1 end,
+                 SBMenu.tab == t.id )
+  end
+  self:Button( "Undo", 510, 80, 122, 32, function() Send( "undo" ) end )
+  self:Button( "Remove all mine", 510, 116, 122, 32, function() Send( "removeall" ) end )
+
+  local special
+  for _, t in ipairs( TABS ) do
+    if ( t.id == SBMenu.tab ) then special = t.draw end
+  end
+  if ( special ) then
+    special( self )
+  else
+    self:Grid( entries(), COLUMNS, 8, 80, 494 )
+    if ( SBMenu.tab == "npc" ) then
+      local weapon = SBMenu.npcweapon:gsub( "weapon_", "" )
+      self:Button( "Weapon: " .. weapon, 270, 404, 232, 28,
+                   function() SBMenu.npcweapon = cycle( SBLists.npcweapons, SBMenu.npcweapon ) end )
+    end
+  end
+
+  for i = self.used + 1, #self.buttons do
+    self.buttons[ i ]:SetVisible( false )
+  end
+end
+
+function CBuildMenu:OnMouseWheeled( delta )
+  SBMenu.page = SBMenu.page - delta
+  self:Update()
+end
+
+function CBuildMenu:Paint()
+  local font = self.m_hFonts.title
+  if ( not font ) then return end
+  local s = ScreenHeight() / 480
+  surface.DrawSetTextFont( font )
+  surface.DrawSetTextColor( 255, 255, 255, 255 )
+  surface.DrawSetTextPos( math.floor( ( ScreenWidth() - 640 * s ) / 2 + 10 * s ), math.floor( 10 * s ) )
+  surface.DrawPrintText( "Spawn menu" )
+end
+
+-------------------------------------------------------------------------------
+-- Purpose: shows/hides the build menu
+-------------------------------------------------------------------------------
+function CBuildMenu:ShowPanel(bShow)
+	if ( self:IsVisible() == bShow ) then
+		return;
+	end
+
+	if ( bShow ) then
+		self:Update();
+
+		self:SetMouseInputEnabled( true );
+		self:SetVisible( true )
+		self:MakePopup();
+		-- the keys stay with the game, so that letting go of the menu key is seen
+		self:SetKeyBoardInputEnabled( false );
+
+		if ( self.m_lastx and self.m_lasty ) then
+			input.SetCursorPos( self.m_lastx, self.m_lasty )
+		end
+	else
+		self.m_lastx, self.m_lasty = input.GetCursorPos()
+
+		self:SetVisible( false );
+		self:SetMouseInputEnabled( false );
+	end
+end
+
+function CBuildMenu:OnClose()
+	self.BaseClass.OnClose( self );
+end
+
+vgui.register( CBuildMenu, "CBuildMenu", "Panel" )

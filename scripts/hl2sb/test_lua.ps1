@@ -255,6 +255,23 @@ try {
 			Send-Game '-buildmenu'
 		}
 
+		# the sandbox spawn menu and tools, once is enough
+		if ($phase -eq 'map1') {
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/sandbox.lua'
+			$null = Expect-Log "$phase.server_sandbox_finished" "@@DONE\|$phase\|server\|sandbox$" $from 30
+			Start-Sleep -Seconds 1
+			$from = Get-LineCount
+			Send-Game 'lua_dofile_cl tests/sandbox_client.lua'
+			$null = Expect-Log "$phase.client_sandbox_finished" "@@DONE\|$phase\|client\|sandbox_client$" $from 30
+			Start-Sleep -Seconds 1
+			$from = Get-LineCount
+			Send-Game 'lua_dofile_cl tests/sandbox_client_after.lua'
+			$null = Expect-Log "$phase.client_sandbox_after_finished" "@@DONE\|$phase\|client\|sandbox_client_after$" $from 30
+			Send-Game 'lua_dofile tests/sandbox_after.lua'
+			$null = Expect-Log "$phase.server_sandbox_after_finished" "@@DONE\|$phase\|server\|sandbox_after$" $from 30
+		}
+
 		# scripted entities and weapons; the objects stay for the map change
 		Send-Game 'sv_cheats 1'
 		Send-Game 'ent_create prop_example'

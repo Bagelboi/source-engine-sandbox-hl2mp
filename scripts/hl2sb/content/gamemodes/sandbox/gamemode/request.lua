@@ -1,0 +1,56 @@
+-- The server end of engine.RequestSandbox: the console command "hl2sb_menu".
+-- Everything in it comes from the client and is checked here. Class names and
+-- model paths never come from the client, only ids into SBLists.
+
+require( "concommand" )
+
+SB = SB or {}
+SB.Actions = {}
+
+local DELAY = 0.15   -- between two requests that create something
+local nextrequest = {}
+SB.NextRequest = nextrequest
+
+local function reply( ply, message )
+  if ( message and IsValid( ply ) ) then UTIL.ClientPrint( ply, 4, message ) end
+end
+
+-- action: fn( ply, args ) -> ok, message. limited: rate limited.
+function SB.AddAction( name, fn, limited )
+  SB.Actions[ name ] = { fn = fn, limited = limited }
+end
+
+-- argstring as typed after "hl2sb_menu". Returns ok, message.
+function SB.Request( ply, argstring )
+  if ( not IsValid( ply ) or not ply:IsPlayer() ) then return false, "no player" end
+  if ( not ply:IsAlive() ) then return false, "you are dead" end
+  local args = {}
+  for word in tostring( argstring ):gmatch( "%S+" ) do
+    if ( #args >= 8 or #word > 32 or not word:match( "^[%w_%.%-]+$" ) ) then return false, "bad request" end
+    args[ #args + 1 ] = word
+  end
+  local action = SB.Actions[ table.remove( args, 1 ) or "" ]
+  if ( not action ) then return false, "unknown action" end
+  if ( action.limited ) then
+    local i, now = ply:entindex(), gpGlobals.curtime()
+    -- curtime starts again with a new map
+    if ( nextrequest[ i ] and now < nextrequest[ i ] and nextrequest[ i ] - now < 2 * DELAY ) then return false, "too fast" end
+    nextrequest[ i ] = now + DELAY
+  end
+  return action.fn( ply, args )
+end
+
+local function command( ply, cmd, argstring )
+  local ok, message = SB.Request( ply, argstring )
+  reply( ply, message )
+end
+concommand.Create( "hl2sb_menu", command, "Sandbox menu request" )
+
+local function undo( ply )
+  if ( IsValid( ply ) ) then reply( ply, select( 2, SB.Request( ply, "undo" ) ) ) end
+end
+concommand.Create( "undo", undo, "Undo the last thing you made" )
+concommand.Create( "gm_undo", undo, "Undo the last thing you made" )
+
+SB.AddAction( "undo", function( ply ) return SB.Undo( ply ) end )
+SB.AddAction( "removeall", function( ply ) return SB.Cleanup( ply ) end )
