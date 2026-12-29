@@ -33,6 +33,7 @@
 #include "lua.hpp"
 #include "luamanager.h"
 #include "luasrclib.h"
+#include "lbaseentity_shared.h"
 #include "view.h"
 #include "view_scene.h"
 #include <vgui_controls/TextEntry.h>
@@ -645,6 +646,14 @@ static int sbox_Clock( lua_State *L )
 	return 1;
 }
 
+// sbox.EntityByIndex( n ): NULL while the client does not have it
+static int sbox_EntityByIndex( lua_State *L )
+{
+	int i = luaL_checkint( L, 1 );
+	lua_pushentity( L, i >= 0 && i <= cl_entitylist->GetHighestEntityIndex() ? cl_entitylist->GetEnt( i ) : NULL );
+	return 1;
+}
+
 static const luaL_Reg sboxlib[] =
 {
 	{ "AnimTarget", sbox_AnimTarget },
@@ -652,6 +661,7 @@ static const luaL_Reg sboxlib[] =
 	{ "DrawModelIcon", sbox_DrawModelIcon },
 	{ "EffectHalos", sbox_EffectHalos },
 	{ "FindModel", sbox_FindModel },
+	{ "EntityByIndex", sbox_EntityByIndex },
 	{ "HideSearchBox", sbox_HideSearchBox },
 	{ "IconState", sbox_IconState },
 	{ "ModelKey", sbox_ModelKey },

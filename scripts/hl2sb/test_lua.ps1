@@ -271,6 +271,16 @@ try {
 			Send-Game 'lua_dofile tests/sandbox_after.lua'
 			$null = Expect-Log "$phase.server_sandbox_after_finished" "@@DONE\|$phase\|server\|sandbox_after$" $from 30
 
+			# faces: posed by the server, seen by the client, still held a moment later
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/face.lua'
+			$null = Expect-Log "$phase.server_face_finished" "@@DONE\|$phase\|server\|face$" $from 30
+			Start-Sleep -Seconds 1
+			Send-Game 'lua_dofile_cl tests/face_client.lua'
+			$null = Expect-Log "$phase.client_face_finished" "@@DONE\|$phase\|client\|face_client$" $from 30
+			Send-Game 'lua_dofile tests/face_after.lua'
+			$null = Expect-Log "$phase.server_face_after_finished" "@@DONE\|$phase\|server\|face_after$" $from 30
+
 			# the tool gun: things are set up, left to move, then looked at
 			$from = Get-LineCount
 			Send-Game 'lua_dofile tests/tools.lua'

@@ -35,7 +35,8 @@ Placeholders in `<angle brackets>` are yours to replace. Paths are relative to t
    | `net`, `timer`, `file`, `umsg`, `AddCSLuaFile`, `NWVars` | do not exist, see part 10 |
 
 2. Server and client are separate Lua states and share no variables, even in a local game.
-3. The client state can only *read* entities. Change the world on the server.
+3. The client state can only *read* entities (faces are the one exception, see "Faces and lip sync").
+   Change the world on the server.
 4. Test every stored entity with `IsValid(ent)` before use. Indexing a removed one is an error.
 5. A hook that raises an error is **removed** until the next map. A gamemode function that
    raises one is set to nil. If something "worked once", look for an error in the log.
@@ -108,6 +109,9 @@ hook.remove( "PlayerSpawn", "myaddon_health" )   -- an error if no hook was ever
 
 The name is unique per event: adding the same name again replaces the hook. The order of hooks
 of one event is undefined.
+
+On a dedicated server there is no local player: do not take player 1 for the host (`SB.IsHost` in the
+sandbox, `engine.IsDedicatedServer()` elsewhere). A console command typed there has no valid `ply`.
 
 In a gamemode the same event is a method: `function GM:PlayerSpawn( ply ) ... end`.
 
@@ -468,6 +472,7 @@ an id: `SBModelId( path, skin, bodygroups )` makes it (`"m0123abcd"`, optionally
 | `SB.ModelEntry( id )` | what a model id spawns as: a table with `model`, `kind` (`prop`, `ragdoll` or `effect`), `class`; or nil and the reason |
 | `SB.Animate( ply, ent )` | replace a thing by an upright animated figure without physics; returns it, or nil and the reason |
 | `SB.Owner( ply )` | the player's user id, kept in `ent.sb_owner` and in records. What a player made stays when they leave |
+| `SB.IsHost( ply )` | whether the game runs on that player's computer; false for everyone on a dedicated server |
 | `SB.EyeTrace( ply, distance )` | trace from the eyes, or nil |
 | `SB.Link( ply, kind, a, b, wa, wb, axis, params, opts )` | constraint; `a`/`b` nil means the world, `wa`/`wb` world points |
 | `SB.Unlink`, `SB.ReloadUnlink( ply, tr, kinds )` | remove constraints |
@@ -560,6 +565,82 @@ end
 
 An animated figure is a new entity: do not keep using the old one. Figures are not saved.
 Undo removes the figure and does not bring the original back.
+
+### Faces and lip sync
+
+Every entity has these methods; the names are Garry's Mod's. They work on NPCs, players, animated
+figures (`SB.Animate`) and `prop_ragdoll`, if the model has a face. On the server everybody sees
+the result, on the client only that player.
+
+| Method | Does |
+|---|---|
+| `ent:GetFlexNum()` | number of controllers, 0 for a model without a face |
+| `ent:GetFlexName( i )`, `ent:GetFlexIDByName( name )` | number (from 0) to name and back; nothing if there is none |
+| `ent:GetFlexBounds( flex )` | lowest and highest weight, mostly 0 and 1 |
+| `ent:SetFlexWeight( flex, weight )` | poses one controller, by number or name; clamped to the bounds. Returns false if the model has none like it. The pose **stays**, over the AI and the engine's own lip movement, until `ent:SetFlexWeight( flex, nil )` |
+| `ent:GetFlexWeight( flex )` | the weight now |
+| `ent:SetEyeTarget( position )` | the eyes look at that place in the world; `nil` lets go |
+| `ent:ClearFlex()` | lets go of the whole face |
+| `sbox.EntityByIndex( n )` | client: the entity with that `entindex()`, NULL if it is not there |
+
+Controllers of Half-Life 2's people for speech: `jaw_drop`, `right_part` and `left_part` (lips
+apart), `right_mouth_drop` and `left_mouth_drop`, `right_funneler`/`left_funneler` ("oh"),
+`right_puckerer`/`left_puckerer` ("oo"), `right_stretcher`/`left_stretcher` ("ee"),
+`right_corner_puller`/`left_corner_puller`, `smile`, `presser` (closed: m, b, p), `lower_lip`,
+`bite` (f, v). `jaw_drop` alone hardly shows: part the lips with it. Others: `blink`,
+`right_lid_closer`, `right_inner_raiser`, `right_outer_raiser`, `right_lowerer` (brows).
+
+**Precache every sound first**, with a dot and not a colon: `_R.CBaseEntity.PrecacheSound( "my/line.wav" )`
+for a file, `_R.CBaseEntity.PrecacheScriptSound( "npc_citizen.hi01" )` for a sound script entry. Without
+it nobody hears the sound and no lips move, while `EmitSound` still returns its length; the console
+says "not precached".
+
+Half-Life 2's own speech files contain their lip movement: a precached
+`npc:EmitSound( "vo/npc/male01/question07.wav" )` moves the mouth by itself, so do not pose the mouth
+then. For other sounds the script needs to know
+what is said when; there is no function that gives the loudness of a playing sound. Get the times
+from the audio beforehand and play them back:
+
+```lua
+-- server: a line is a sound and what the mouth does at which second
+local shapes = {
+  rest = {},
+  ah = { jaw_drop = 1, right_part = 1, left_part = 1, right_mouth_drop = 0.7, left_mouth_drop = 0.7 },
+  oh = { jaw_drop = 0.6, right_funneler = 1, left_funneler = 1, right_part = 0.6, left_part = 0.6 },
+  ee = { right_stretcher = 0.8, left_stretcher = 0.8, right_part = 1, left_part = 1, jaw_drop = 0.2 },
+  mm = { presser = 0.8 },
+}
+local used = { "jaw_drop", "right_part", "left_part", "right_mouth_drop", "left_mouth_drop",
+  "right_funneler", "left_funneler", "right_stretcher", "left_stretcher", "presser" }
+local talking = {}
+
+function Say( ent, sound, keys )                     -- keys: { { 0, "ah" }, { 0.2, "mm" }, ... }, the last is "rest"
+  _R.CBaseEntity.PrecacheSound( sound )             -- better earlier, when the map starts
+  ent:EmitSound( sound )
+  talking[ ent:entindex() ] = { ent = ent, keys = keys, start = gpGlobals.curtime() }
+end
+
+hook.add( "Think", "my_lipsync", function()
+  for id, t in pairs( talking ) do
+    local time, last = gpGlobals.curtime() - t.start, t.keys[ #t.keys ]
+    if ( not IsValid( t.ent ) ) then
+      talking[ id ] = nil
+    elseif ( time > last[ 1 ] + 0.2 ) then
+      for _, flex in ipairs( used ) do t.ent:SetFlexWeight( flex, nil ) end
+      talking[ id ] = nil
+    else
+      local shape = shapes.rest
+      for _, key in ipairs( t.keys ) do
+        if ( key[ 1 ] <= time ) then shape = shapes[ key[ 2 ] ] end
+      end
+      for _, flex in ipairs( used ) do               -- glide there instead of jumping
+        local now = t.ent:GetFlexWeight( flex ) or 0
+        t.ent:SetFlexWeight( flex, now + ( ( shape[ flex ] or 0 ) - now ) * 0.35 )
+      end
+    end
+  end
+end )
+```
 
 ### Adding a tool
 

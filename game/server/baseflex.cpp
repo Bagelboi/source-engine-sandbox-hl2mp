@@ -24,6 +24,10 @@
 #include "datacache/imdlcache.h"
 #include "tier1/byteswap.h"
 
+#ifdef HL2SB
+#include "sb_face.h"
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -131,6 +135,11 @@ void CBaseFlex::SetModel( const char *szModelName )
 
 void CBaseFlex::SetViewtarget( const Vector &viewtarget )
 {
+#ifdef HL2SB
+	SandboxFace_t *pFace = SB_GetFace( this );
+	if ( pFace && pFace->m_bEyes )
+		return;
+#endif
 	m_viewtarget = viewtarget;	// bah
 }
 
@@ -138,6 +147,11 @@ void CBaseFlex::SetFlexWeight( LocalFlexController_t index, float value )
 {
 	if (index >= 0 && index < GetNumFlexControllers())
 	{
+#ifdef HL2SB
+		SandboxFace_t *pFace = SB_GetFace( this );
+		if ( pFace && index < MAXSTUDIOFLEXCTRL && pFace->m_bHeld[ index ] )
+			return;
+#endif
 		CStudioHdr *pstudiohdr = GetModelPtr( );
 		if (! pstudiohdr)
 			return;

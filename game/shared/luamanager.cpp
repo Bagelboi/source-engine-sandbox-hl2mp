@@ -274,7 +274,8 @@ static void luasrc_restrictentities (lua_State *L) {
   static const char *prefixes[] = { "Get", "Is", "Has", "Eye", "World", "Local", NULL };
   static const char *entityNames[] = { "entindex", "BlocksLOS", "BloodColor", "BoundingRadius", "DidHit",
     "DidHitWorld", "DidHitNonWorldEntity", "EmitSound", "EmitAmbientSound", "StopSound", "PrecacheSound",
-    "PrecacheScriptSound", "InSameTeam", "ShouldCollide", "CalcView", "Weapon_ShootPosition", NULL };
+    "PrecacheScriptSound", "InSameTeam", "ShouldCollide", "CalcView", "Weapon_ShootPosition",
+    "SetFlexWeight", "SetEyeTarget", "ClearFlex", NULL };
   static const char *metatables[] = { "CBaseEntity", "CBasePlayer", "CHL2MP_Player", "CBaseCombatWeapon", "CGameTrace" };
   for (int i = 0; i < (int)ARRAYSIZE( metatables ); i++) {
     lua_getfield(L, LUA_REGISTRYINDEX, metatables[i]);

@@ -8,6 +8,7 @@
 
 #include "cbase.h"
 #include "BaseAnimatingOverlay.h"
+#include "baseflex.h"
 #include "igamesystem.h"
 #include "props.h"
 #include "ragdoll_shared.h"
@@ -78,10 +79,10 @@ static CSandboxMapEntities s_MapEntities;
 // An animated model without physics or AI: the base sequence is layer 0, the
 // overlay layers are 1 to MAX_OVERLAYS. Everything loops.
 //-----------------------------------------------------------------------------
-class CSandboxAnimated : public CBaseAnimatingOverlay
+class CSandboxAnimated : public CBaseFlex
 {
 public:
-	DECLARE_CLASS( CSandboxAnimated, CBaseAnimatingOverlay );
+	DECLARE_CLASS( CSandboxAnimated, CBaseFlex );
 
 	enum { LAYERS = CBaseAnimatingOverlay::MAX_OVERLAYS + 1 };
 

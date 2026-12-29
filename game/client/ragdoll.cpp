@@ -16,6 +16,11 @@
 #include "view.h"
 #include "physics_saverestore.h"
 #include "vphysics/constraints.h"
+#ifdef HL2SB
+#include "c_baseflex.h"
+#include "sb_face.h"
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -404,6 +409,11 @@ public:
 	int			m_elementCount;
 	int			m_boneIndex[RAGDOLL_MAX_ELEMENTS];
 
+#ifdef HL2SB
+	float		m_flFlexWeight[MAXSTUDIOFLEXCTRL];	// between min and max, unlike C_BaseFlex
+	Vector		m_vecEyeTarget;						// the origin: straight ahead
+#endif
+
 private:
 	C_ServerRagdoll( const C_ServerRagdoll &src );
 
@@ -423,6 +433,10 @@ IMPLEMENT_CLIENTCLASS_DT(C_ServerRagdoll, DT_Ragdoll, CRagdollProp)
 	RecvPropEHandle(RECVINFO(m_hUnragdoll)),
 	RecvPropFloat(RECVINFO(m_flBlendWeight)),
 	RecvPropInt(RECVINFO(m_nOverlaySequence)),
+#ifdef HL2SB
+	RecvPropArray3( RECVINFO_ARRAY(m_flFlexWeight), RecvPropFloat(RECVINFO(m_flFlexWeight[0])) ),
+	RecvPropVector( RECVINFO(m_vecEyeTarget) ),
+#endif
 END_RECV_TABLE()
 
 
@@ -440,6 +454,10 @@ C_ServerRagdoll::C_ServerRagdoll( void ) :
 	m_flBlendWeightCurrent = 0.0f;
 	m_nOverlaySequence = -1;
 	m_flFadeScale = 1;
+#ifdef HL2SB
+	memset( m_flFlexWeight, 0, sizeof( m_flFlexWeight ) );
+	m_vecEyeTarget.Init();
+#endif
 }
 
 void C_ServerRagdoll::PostDataUpdate( DataUpdateType_t updateType )
@@ -518,6 +536,21 @@ void C_ServerRagdoll::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWe
 	{
 		Assert( !pFlexDelayedWeights );
 		memset( pFlexWeights, 0, nFlexWeightCount * sizeof(float) );
+#ifdef HL2SB
+		if ( hdr->numflexcontrollers() > 0 && nFlexWeightCount >= nFlexDescCount )
+		{
+			C_BaseFlex::LinkToGlobalFlexControllers( hdr );
+			SandboxFace_t *pFace = SB_GetFace( this );
+			float flGlobal[ MAXSTUDIOFLEXCTRL * 4 ];
+			memset( flGlobal, 0, sizeof( flGlobal ) );
+			for ( LocalFlexController_t i = LocalFlexController_t(0); i < hdr->numflexcontrollers() && i < MAXSTUDIOFLEXCTRL; i++ )
+			{
+				flGlobal[ hdr->pFlexcontroller( i )->localToGlobal ] =
+					pFace && pFace->m_bHeld[i] ? pFace->m_flWeight[i] : m_flFlexWeight[i];
+			}
+			hdr->RunFlexRules( flGlobal, pFlexWeights );
+		}
+#endif
 	}
 
 	if ( m_iEyeAttachment > 0 )
@@ -527,11 +560,38 @@ void C_ServerRagdoll::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWe
 		{
 			Vector local, tmp;
 			local.Init( 1000.0f, 0.0f, 0.0f );
+#ifdef HL2SB
+			SandboxFace_t *pFace = SB_GetFace( this );
+			Vector vecEyes = pFace && pFace->m_bEyes ? pFace->m_vecEyes : m_vecEyeTarget;
+			if ( vecEyes != vec3_origin )
+			{
+				VectorITransform( vecEyes, attToWorld, local );
+				local.x = MAX( local.x, 6.0f );
+				VectorNormalize( local );
+				// no further than the eyes can turn
+				float flMax = hdr->MaxEyeDeflection();
+				if ( local.x < flMax )
+				{
+					float flSide = sqrtf( ( 1.0f - flMax * flMax ) / ( local.y * local.y + local.z * local.z ) );
+					local.Init( flMax, local.y * flSide, local.z * flSide );
+				}
+				local *= 1000.0f;
+			}
+#endif
 			VectorTransform( local, attToWorld, tmp );
 			modelrender->SetViewTarget( GetModelPtr(), GetBody(), tmp );
 		}
 	}
 }
+
+
+#ifdef HL2SB
+float *SB_RagdollFlexWeights( C_BaseEntity *pEntity )
+{
+	C_ServerRagdoll *pRagdoll = dynamic_cast< C_ServerRagdoll * >( pEntity );
+	return pRagdoll ? pRagdoll->m_flFlexWeight : NULL;
+}
+#endif
 
 
 void C_ServerRagdoll::GetRenderBounds( Vector& theMins, Vector& theMaxs )

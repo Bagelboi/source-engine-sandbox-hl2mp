@@ -62,6 +62,10 @@ IMPLEMENT_SERVERCLASS_ST(CRagdollProp, DT_Ragdoll)
 	SendPropEHandle(SENDINFO( m_hUnragdoll ) ),
 	SendPropFloat(SENDINFO(m_flBlendWeight), 8, SPROP_ROUNDDOWN, 0.0f, 1.0f ),
 	SendPropInt(SENDINFO(m_nOverlaySequence), 11),
+#ifdef HL2SB
+	SendPropArray3( SENDINFO_ARRAY3(m_flFlexWeight), SendPropFloat(SENDINFO_ARRAY(m_flFlexWeight), 0, SPROP_NOSCALE) ),
+	SendPropVector( SENDINFO(m_vecEyeTarget), -1, SPROP_COORD ),
+#endif
 END_SEND_TABLE()
 
 #define DEFINE_RAGDOLL_ELEMENT( i ) \
@@ -275,6 +279,13 @@ CRagdollProp::CRagdollProp( void )
 	m_allAsleep = false;
 	m_flFadeScale = 1;
 	m_flDefaultFadeScale = 1;
+#ifdef HL2SB
+	for ( int i = 0; i < MAXSTUDIOFLEXCTRL; i++ )
+	{
+		m_flFlexWeight.Set( i, 0.0f );
+	}
+	m_vecEyeTarget.Init();
+#endif
 }
 
 CRagdollProp::~CRagdollProp( void )

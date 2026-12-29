@@ -111,6 +111,13 @@ protected:
 	void CalcRagdollSize( void );
 	ragdoll_t			m_ragdoll;
 
+#ifdef HL2SB
+public:
+	// the face, posed by Lua (sb_face.cpp)
+	CNetworkArray( float, m_flFlexWeight, MAXSTUDIOFLEXCTRL );
+	CNetworkVector( m_vecEyeTarget );
+#endif
+
 private:
 	void UpdateNetworkDataFromVPhysics( IPhysicsObject *pPhysics, int index );
 	void FadeOutThink();

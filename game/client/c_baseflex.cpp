@@ -21,6 +21,10 @@
 #include "choreoactor.h"
 #include "toolframework_client.h"
 
+#ifdef HL2SB
+#include "sb_face.h"
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -554,6 +558,20 @@ Vector C_BaseFlex::SetViewTarget( CStudioHdr *pStudioHdr )
 
 	// aim the eyes
 	Vector tmp = m_viewtarget;
+#ifdef HL2SB
+	SandboxFace_t *pFace = SB_GetFace( this );
+	if ( pFace && pFace->m_bEyes )
+	{
+		tmp = pFace->m_vecEyes;
+	}
+	else if ( tmp == vec3_origin && m_iEyeAttachment > 0 )
+	{
+		// nobody aims them (an animated figure): straight ahead
+		matrix3x4_t eyes;
+		if ( GetAttachment( m_iEyeAttachment, eyes ) )
+			VectorTransform( Vector( 1000.0f, 0.0f, 0.0f ), eyes, tmp );
+	}
+#endif
 
 	if ( !m_bSearchedForEyeFlexes )
 	{
@@ -1260,6 +1278,17 @@ bool C_BaseFlex::SetupGlobalWeights( const matrix3x4_t *pBoneToWorld, int nFlexW
 
 	// Drive the mouth from .wav file playback...
 	ProcessVisemes( m_PhonemeClasses );
+
+#ifdef HL2SB
+	if ( SandboxFace_t *pFace = SB_GetFace( this ) )
+	{
+		for ( i = LocalFlexController_t(0); i < hdr->numflexcontrollers() && i < MAXSTUDIOFLEXCTRL; i++ )
+		{
+			if ( pFace->m_bHeld[i] )
+				g_flexweight[ hdr->pFlexcontroller( i )->localToGlobal ] = pFace->m_flWeight[i];
+		}
+	}
+#endif
 
 	return true;
 }
