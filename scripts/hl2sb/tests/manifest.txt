@@ -266,3 +266,10 @@ server powered_after wheel_turns map2
 server powered_after balloon_lifts map2
 server powered_after hover_holds map2
 server powered_after ghost map2
+server save save_weld map2
+server save load_weld map2
+server save undo_load map2
+server save bad_names map2
+server save file_is_data map2
+server save load_limit map2
+server save duplicator map2

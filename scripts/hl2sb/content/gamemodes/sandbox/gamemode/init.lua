@@ -12,6 +12,7 @@ include( "spawn.lua" )
 include( "constraints.lua" )
 include( "powered.lua" )
 include( "toolgun.lua" )
+include( "save.lua" )
 include( "ghost.lua" )
 
 local tSpawnPointClassnames = {

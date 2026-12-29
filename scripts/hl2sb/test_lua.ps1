@@ -275,9 +275,11 @@ try {
 			$from = Get-LineCount
 			Send-Game 'lua_dofile tests/tools.lua'
 			$null = Expect-Log "$phase.server_tools_finished" "@@DONE\|$phase\|server\|tools$" $from 30
-			Start-Sleep -Seconds 1
+			# the tool gun has to have been drawn
+			Start-Sleep -Seconds 3
 			Send-Game '+attack'
-			Start-Sleep -Milliseconds 300
+			# held: one press must still be one action
+			Start-Sleep -Milliseconds 1200
 			Send-Game '-attack'
 			Start-Sleep -Seconds 3
 			$from = Get-LineCount
@@ -296,6 +298,10 @@ try {
 			Send-Game 'lua_dofile tests/powered_after.lua'
 			Send-Game '-sb_thrust'
 			$null = Expect-Log "$phase.server_powered_after_finished" "@@DONE\|$phase\|server\|powered_after$" $from 30
+
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/save.lua'
+			$null = Expect-Log "$phase.server_save_finished" "@@DONE\|$phase\|server\|save$" $from 30
 		}
 
 		# scripted entities and weapons; the objects stay for the map change
@@ -322,7 +328,8 @@ try {
 		Send-Game '+reload'
 		Start-Sleep -Milliseconds 300
 		Send-Game '-reload'
-		Start-Sleep -Seconds 3
+		# the .357 takes 3.5 s of game time, which lags in a window without focus
+		Start-Sleep -Seconds 5
 		$from = Get-LineCount
 		Send-Game 'lua_dofile tests/scripted_reload.lua'
 		$null = Expect-Log "$phase.server_reload_finished" "@@DONE\|$phase\|server\|scripted_reload" $from 30

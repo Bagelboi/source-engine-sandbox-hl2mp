@@ -205,9 +205,15 @@ local function float( l, dt )
   end
 end
 
-local last = 0
+local last, swept = 0, 0
 hook.add( "Think", "sb_float", function()
   local now = gpGlobals.curtime()
+  -- parts of things that broke or died go with them
+  if ( now >= swept + 1 or now < swept ) then
+    swept = now
+    local ok, err = pcall( SB.Sweep )
+    if ( not ok ) then print( "sandbox: sweep: " .. tostring( err ) ) end
+  end
   if ( now >= last and now - last < 0.05 ) then return end
   local dt = math.min( math.max( now - last, 0 ), 0.1 )
   last = now

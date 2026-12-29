@@ -17,7 +17,7 @@ SBMenu = SBMenu or { tab = "prop", page = 1, npcweapon = "default", tool = "weld
 
 local TABS = {
   { id = "prop", name = "Props" }, { id = "ragdoll", name = "Ragdolls" }, { id = "npc", name = "NPCs" },
-  { id = "weapon", name = "Weapons" }, { id = "sent", name = "Entities" }, { id = "tools", name = "Tools" },
+  { id = "weapon", name = "Weapons" }, { id = "sent", name = "Entities" }, { id = "saves", name = "Saves" }, { id = "tools", name = "Tools" },
 }
 SBMenu.tabs = TABS
 
@@ -197,6 +197,15 @@ local function toolsTab( menu )
   end
 end
 TABS[ #TABS ].draw = toolsTab
+
+-- five places per map; hl2sb_save and hl2sb_load take any name
+TABS[ #TABS - 1 ].draw = function( menu )
+  for i = 1, 5 do
+    local name = "slot" .. i
+    menu:Button( "Save " .. i, 80, 80 + ( i - 1 ) * 36, 160, 36, function() Send( "save", name ) end )
+    menu:Button( "Load " .. i, 248, 80 + ( i - 1 ) * 36, 160, 36, function() Send( "load", name ) end )
+  end
+end
 
 function CBuildMenu:Update()
   self.used = 0

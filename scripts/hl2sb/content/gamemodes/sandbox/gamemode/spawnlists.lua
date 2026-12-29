@@ -274,6 +274,9 @@ add { id = "trail", name = "Trail", help = { "Left: give a thing a trail" }, rel
   settings = { choice( "color", "Colour", colornames, "blue" ), num( "width", "Width", 16, 2, 64, 2 ),
                num( "life", "Seconds", 2, 1, 10, 1 ) } }
 
+add { id = "duplicator", name = "Duplicator",
+  help = { "Right: copy what you aim at and all joined to it.  Left: paste" }, settings = {} }
+
 do
   local ids = {}
   for i, v in ipairs( SBLists.npc ) do ids[ i ] = v.id end
