@@ -141,7 +141,7 @@ try {
 	$arguments = @('-game', 'hl2sb', '-windowed', '-w', '1024', '-h', '768', '-condebug', '-novid')
 	if ($Quiet) { $arguments = @('-game', 'hl2sb', '-windowed', '-w', '640', '-h', '480', '-condebug', '-novid', '-nomouse', '-x', '6000', '-y', '100') }
 	$focused = [Drive]::GetForegroundWindow()
-	$script:game = Start-Process -FilePath $Launcher -WorkingDirectory $GameDir -PassThru -ArgumentList $arguments
+	$script:game = Start-Process -FilePath $Launcher -WorkingDirectory $GameDir -PassThru -ArgumentList $arguments -WindowStyle Hidden
 	$null = $script:game.Handle
 
 	if (-not (Expect-Log 'startup.client_ready' '\[client\] client ready' 0 90)) { throw 'the game did not start' }
