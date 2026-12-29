@@ -205,6 +205,7 @@ client vgui_client_after panel_deleted map1
 client vgui_client_after buildmenu map1
 server sandbox models_exist map2
 server sandbox all_spawn map2
+server sandbox parts_valid map2
 server sandbox npcs_armed map2
 server sandbox spawn_prop_request map2
 server sandbox undo map2

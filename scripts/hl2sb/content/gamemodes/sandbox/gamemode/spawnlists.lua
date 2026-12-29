@@ -163,17 +163,27 @@ SBLists.weapon = {
   { id = "weapon_slam",       name = "SLAM",     ammo = "slam",     count = 3 },
 }
 
--- What the tools place. out: how far the model's middle sits from the surface.
+-- What the tools place. out: how far the model's origin sits from the surface.
 -- Wheels have axle: the model's own axis it turns about ("x" or "y"); the
 -- others stand with their top away from the surface.
+-- or_: { model, out } used in place of a model that is not installed (those of
+-- the Garry's Mod 9 pack, scripts/hl2sb/install_gmod9_assets.ps1). The ids stay
+-- the same either way, so saves load with and without the pack. The client has
+-- no filesystem and only shows the names.
 local function parts( list )
   local out = {}
   for i, v in ipairs( list ) do
-    out[ i ] = { id = v[ 1 ], name = v[ 2 ], model = "models/" .. v[ 3 ] .. ".mdl", out = v[ 4 ], axle = v[ 5 ] }
+    local model, gap = "models/" .. v[ 3 ] .. ".mdl", v[ 4 ]
+    if ( v.or_ and filesystem and not filesystem.FileExists( model, "GAME" ) ) then
+      model, gap = "models/" .. v.or_[ 1 ] .. ".mdl", v.or_[ 2 ]
+    end
+    out[ i ] = { id = v[ 1 ], name = v[ 2 ], model = model, out = gap, axle = v[ 5 ], class = v.class }
   end
   return out
 end
 SBLists.thruster = parts {
+  { "thruster", "Thruster",  "dav0r/thruster", 0.5, or_ = { "props_junk/propanecanister001a", 11.5 },
+    class = "prop_physics_override" }, -- the model has no prop data
   { "canister", "Canister", "props_junk/propanecanister001a", 11.5 },
   { "paintcan", "Paint can", "props_junk/metal_paintcan001a", 7 },
 }
@@ -184,6 +194,8 @@ SBLists.wheel = parts {
   { "apc",   "APC wheel",   "props_vehicles/apc_tire001", 12, "x" },
 }
 SBLists.button = parts {
+  { "button",  "Button",      "dav0r/buttons/button", 0.5, or_ = { "props_c17/consolebox05a", 1 } },
+  { "switch",  "Switch",      "dav0r/buttons/switch", 0.5, or_ = { "props_c17/consolebox05a", 1 } },
   { "console", "Console box", "props_c17/consolebox05a", 1 },
   { "jar",     "Jar",         "props_lab/jar01a", 8 },
 }
@@ -196,6 +208,7 @@ SBLists.hoverball = parts {
   { "can",   "Can",   "props_junk/popcan01a", 4 },
 }
 SBLists.dynamite = parts {
+  { "c4",       "C4 charge", "weapons/w_c4_planted", 0.5, or_ = { "props_junk/propanecanister001a", 11.5 } },
   { "canister", "Canister", "props_junk/propanecanister001a", 11.5 },
   { "jar",      "Jar",      "props_lab/jar01a", 8 },
 }

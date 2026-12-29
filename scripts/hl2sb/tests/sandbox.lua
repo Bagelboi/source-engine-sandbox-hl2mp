@@ -31,6 +31,22 @@ T.ok("all_spawn", "every prop, ragdoll and NPC of the lists can be made", functi
   end
   return #failed == 0, table.concat(failed, ", ")
 end)
+T.ok("parts_valid", "every part of the tools and the tool gun have a model that loads, parts with physics", function()
+  local failed = {}
+  for _, cat in ipairs({ "thruster", "wheel", "button", "balloon", "hoverball", "dynamite", "light" }) do
+    for _, v in ipairs(SBLists[cat]) do
+      local r, why = SB.SpawnObject(ply, cat, v.id, ply:GetAbsOrigin() + Vector(0, 0, 400), QAngle(0, 0, 0))
+      if r and r.ent:GetModelName():lower() == v.model:lower() then SB.Remove(r)
+      else failed[#failed + 1] = cat .. " " .. v.id .. ": " .. tostring(why) end
+    end
+  end
+  require("weapon")
+  local gun = weapon.getweapons().weapon_toolgun
+  for _, model in ipairs({ gun.viewmodel, gun.playermodel }) do
+    if not filesystem.FileExists(model, "GAME") then failed[#failed + 1] = model end
+  end
+  return #failed == 0, table.concat(failed, ", ")
+end)
 T.ok("npcs_armed", "every NPC's default weapon exists and is in its hands", function()
   local unarmed = {}
   for _, v in ipairs(SBLists.npc) do

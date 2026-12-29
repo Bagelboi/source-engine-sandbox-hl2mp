@@ -31,7 +31,7 @@ local weaponchoices = {}
 for _, v in ipairs( SBLists.npcweapons ) do weaponchoices[ v ] = true end
 
 local function create( info, cat, pos, ang, weapon )
-  local class = cat == "npc" and info.class or cat == "sent" and info.id or classes[ cat ] or "prop_physics"
+  local class = cat == "npc" and info.class or cat == "sent" and info.id or classes[ cat ] or info.class or "prop_physics"
   if ( info.model ) then CBaseEntity.PrecacheModel( info.model ) end
   local ent = CreateEntityByName( class )
   if ( not IsValid( ent ) ) then return nil end

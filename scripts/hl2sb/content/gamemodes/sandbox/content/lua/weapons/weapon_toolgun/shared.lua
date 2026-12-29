@@ -2,8 +2,22 @@
 -- menu chooses the tool.
 
 SWEP.printname       = "Tool Gun"
-SWEP.viewmodel       = "models/weapons/v_357.mdl"
-SWEP.playermodel     = "models/weapons/w_357.mdl"
+
+-- Garry's Mod 9's tool gun when its files are installed
+-- (scripts/hl2sb/install_gmod9_assets.ps1), else the .357. Only the server can
+-- look for the files, and the client has to name the same models (naming one the
+-- server did not precache stops the game), so the server says in a ConVar. A
+-- client that joins another computer's game does not see it and takes the new
+-- ones.
+local installed = ConVar( "sb_gmod9_toolgun", "1", 0, "The server has GMod 9's tool gun" )
+if ( filesystem ) then
+  local there = filesystem.FileExists( "models/weapons/v_toolgun.mdl", "GAME" )
+    and filesystem.FileExists( "models/weapons/w_toolgun.mdl", "GAME" )
+  installed:SetValue( there and 1 or 0 )
+end
+local new = installed:GetBool()
+SWEP.viewmodel       = new and "models/weapons/v_toolgun.mdl" or "models/weapons/v_357.mdl"
+SWEP.playermodel     = new and "models/weapons/w_toolgun.mdl" or "models/weapons/w_357.mdl"
 SWEP.anim_prefix     = "python"
 SWEP.bucket          = 5
 SWEP.bucket_position = 3
@@ -14,7 +28,7 @@ SWEP.default_clip    = 1
 SWEP.primary_ammo    = "None"
 SWEP.secondary_ammo  = "None"
 
-SWEP.SoundData       = { empty = "Weapon_Pistol.Empty", single_shot = "Weapon_Pistol.Single" }
+SWEP.SoundData       = { empty = "Weapon_Pistol.Empty", single_shot = "Airboat.FireGunRevDown" }
 
 local ACT_VM_PRIMARYATTACK, ACT_VM_DRAW = 180, 171
 local PLAYER_ATTACK1 = 5
