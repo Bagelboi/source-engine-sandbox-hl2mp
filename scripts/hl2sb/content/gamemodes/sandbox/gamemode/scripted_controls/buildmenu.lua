@@ -22,7 +22,7 @@ local TABS = {
 SBMenu.tabs = TABS
 
 local COLUMNS, ROWS = 3, 10
-local BUTTONS = 96
+local BUTTONS = 128
 
 local CBuildMenu = {
 	m_hFonts = {},
@@ -294,6 +294,8 @@ function CBuildMenu:Update()
   self:Button( "Clean up all", 510, 152, 122, 32, function() Send( "cleanup" ) end )
   self:Button( "Remove everything", 510, 188, 122, 32, function() Send( "removeeverything" ) end )
 
+  if ( SBMenu.tab ~= "prop" ) then sbox.HideSearchBox() end
+
   local special
   for _, t in ipairs( TABS ) do
     if ( t.id == SBMenu.tab ) then special = t.draw end
@@ -319,11 +321,16 @@ function CBuildMenu:Update()
 end
 
 function CBuildMenu:OnMouseWheeled( delta )
-  SBMenu.page = SBMenu.page - delta
+  if ( SBMenu.tab == "prop" and SBProps.OverTree() ) then
+    SBMenu.treescroll = SBMenu.treescroll - delta * 3
+  else
+    SBMenu.page = SBMenu.page - delta
+  end
   self:Update()
 end
 
 function CBuildMenu:Paint()
+  SBProps.Poll( self )
   for _, i in ipairs( self.icons or {} ) do
     sbox.DrawModelIcon( i.model, i.x, i.y, i.size )
   end
@@ -340,6 +347,11 @@ end
 -- Purpose: shows/hides the build menu
 -------------------------------------------------------------------------------
 function CBuildMenu:ShowPanel(bShow)
+	-- letting go of the menu key leaves it open while the search box is typed in
+	if ( not bShow and select( 2, sbox.SearchText() ) ) then
+		return;
+	end
+
 	if ( self:IsVisible() == bShow ) then
 		return;
 	end
@@ -350,6 +362,8 @@ function CBuildMenu:ShowPanel(bShow)
 		self:SetMouseInputEnabled( true );
 		self:SetVisible( true )
 		self:MakePopup();
+		-- the search box has to be above the menu again
+		self:Update();
 		-- the keys stay with the game, so that letting go of the menu key is seen
 		self:SetKeyBoardInputEnabled( false );
 

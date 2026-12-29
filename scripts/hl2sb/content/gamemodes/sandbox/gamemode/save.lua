@@ -39,7 +39,7 @@ local PARAMS = {
   trail      = { color = colorids(), width = { 2, 64 }, life = { 1, 10 } },
 }
 
-local CATEGORIES = { prop = true, ragdoll = true, npc = true, sent = true, thruster = true, wheel = true,
+local CATEGORIES = { prop = true, effect = true, ragdoll = true, npc = true, sent = true, thruster = true, wheel = true,
                      button = true, balloon = true, hoverball = true, dynamite = true, light = true }
 
 -- nil unless a plain decimal number (no "nan", "inf" or exponents); clamped

@@ -234,6 +234,24 @@ SBLists.hidden = {
   weapon_hl2mpbase_scriptedweapon = true, weapon_toolgun = true,
 }
 
+-- Any installed model has an id too, for requests and saves: its key
+-- (sbox.ModelKey), then a skin and body groups if not the model's own, as in
+-- "m0123abcd.s1.B010000000".
+function SBModelId( model, skin, body )
+  return sbox.ModelKey( model ) .. ( skin and ( ".s" .. skin ) or "" ) .. ( body and ( "." .. body ) or "" )
+end
+
+-- key, skin, body of such an id, or nil
+function SBParseModelId( id )
+  local key, rest = tostring( id ):match( "^(m%x%x%x%x%x%x%x%x)(.*)$" )
+  if ( not key ) then return nil end
+  local skin, after = rest:match( "^%.s(%d%d?)(.*)$" )
+  if ( skin ) then rest = after end
+  local body = rest:match( "^%.(B%d+)$" )
+  if ( rest ~= "" and not body ) then return nil end
+  return key, skin, body
+end
+
 function SBFind( list, id )
   for _, v in ipairs( list ) do
     if ( v.id == id ) then return v end

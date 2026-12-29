@@ -17,6 +17,12 @@
 #include "lbaseentity_shared.h"
 #include "lbaseplayer_shared.h"
 #include "mathlib/lvector.h"
+#include "physics_shared.h"
+#include "vcollide_parse.h"
+#include "networkstringtable_gamedll.h"
+#include "sb_modelindex.h"
+#include "sb_effects.h"
+#include "qlimits.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -28,6 +34,12 @@ class CSandboxMapEntities : public CAutoGameSystem
 {
 public:
 	CSandboxMapEntities() : CAutoGameSystem( "CSandboxMapEntities" ) {}
+
+	virtual void LevelInitPreEntity()
+	{
+		// while the map loads rather than at the first spawn
+		s_Models.Build();
+	}
 
 	virtual void LevelInitPostEntity()
 	{
@@ -203,6 +215,94 @@ public:
 
 LINK_ENTITY_TO_CLASS( sb_animated, CSandboxAnimated );
 
+//-----------------------------------------------------------------------------
+// A model without collision data as a physics prop: it is a prop_physics in all
+// but its body, which Lua gives it with sbox.InitBoxPhysics.
+//-----------------------------------------------------------------------------
+class CSandboxBoxProp : public CPhysicsProp
+{
+public:
+	DECLARE_CLASS( CSandboxBoxProp, CPhysicsProp );
+
+	virtual void Spawn()
+	{
+		BaseClass::Spawn();
+		SetClassname( "prop_physics" );
+	}
+	virtual bool OverridePropdata() { return true; }
+	virtual bool CreateVPhysics() { return true; }
+
+	bool InitBox( const Vector &mins, const Vector &maxs, float mass )
+	{
+		VPhysicsDestroyObject();
+		UTIL_SetSize( this, mins, maxs );
+		IPhysicsObject *pObject = PhysModelCreateOBB( this, mins, maxs, GetAbsOrigin(), GetAbsAngles(), false );
+		if ( !pObject )
+			return false;
+		VPhysicsSetObject( pObject );
+		SetMoveType( MOVETYPE_VPHYSICS );
+		SetSolid( SOLID_OBB );
+		pObject->SetMass( mass );
+		pObject->Wake();
+		return true;
+	}
+};
+
+LINK_ENTITY_TO_CLASS( sb_boxprop, CSandboxBoxProp );
+
+//-----------------------------------------------------------------------------
+// An effect: a model that only stands there. No collision, no gravity; the
+// physics gun moves it by its origin.
+//-----------------------------------------------------------------------------
+class CSandboxEffect;
+static CUtlVector< CSandboxEffect * > s_Effects;
+
+class CSandboxEffect : public CBaseAnimating
+{
+public:
+	DECLARE_CLASS( CSandboxEffect, CBaseAnimating );
+	DECLARE_SERVERCLASS();
+
+	CSandboxEffect() { s_Effects.AddToTail( this ); }
+	virtual ~CSandboxEffect() { s_Effects.FindAndRemove( this ); }
+
+	virtual void Spawn()
+	{
+		PrecacheModel( STRING( GetModelName() ) );
+		SetModel( STRING( GetModelName() ) );
+		SetMoveType( MOVETYPE_NONE );
+		SetSolid( SOLID_NONE );
+		AddEffects( EF_NOSHADOW );
+		m_takedamage = DAMAGE_NO;
+	}
+};
+
+LINK_ENTITY_TO_CLASS( sb_effect, CSandboxEffect );
+
+IMPLEMENT_SERVERCLASS_ST( CSandboxEffect, DT_SandboxEffect )
+END_SEND_TABLE()
+
+bool SB_IsEffect( CBaseEntity *pEntity )
+{
+	return dynamic_cast< CSandboxEffect * >( pEntity ) != NULL;
+}
+
+CBaseEntity *SB_AimedEffect( const Vector &start, const Vector &forward, float maxDistance, float *pDistance )
+{
+	CBaseEntity *pBest = NULL;
+	FOR_EACH_VEC( s_Effects, i )
+	{
+		float distance;
+		if ( !s_Effects[i]->IsMarkedForDeletion() && SB_AimsAt( start, forward, s_Effects[i]->GetAbsOrigin(), &distance ) &&
+			 distance <= maxDistance )
+		{
+			maxDistance = *pDistance = distance;
+			pBest = s_Effects[i];
+		}
+	}
+	return pBest;
+}
+
 static CSandboxAnimated *ToAnimated( CBaseEntity *pEntity )
 {
 	return dynamic_cast< CSandboxAnimated * >( pEntity );
@@ -288,7 +388,7 @@ static bool IsClutter( CBaseEntity *p )
 	static const char *classes[] =
 	{
 		"prop_physics*", "physics_prop", "prop_ragdoll", "hl2mp_ragdoll", "prop_sphere", "sb_animated",
-		"item_*", "gib", "raggib", "helicopter_chunk", "npc_grenade_*", "npc_satchel", "npc_tripmine",
+		"sb_effect", "item_*", "gib", "raggib", "helicopter_chunk", "npc_grenade_*", "npc_satchel", "npc_tripmine",
 		"grenade_*", "rpg_missile", "crossbow_bolt", "prop_combine_ball", "entityflame",
 	};
 	for ( int i = 0; i < ARRAYSIZE( classes ); i++ )
@@ -442,16 +542,126 @@ static int sbox_StepSound( lua_State *L )
 	return 1;
 }
 
+// models one map can have, with room left for the game's own
+#define SB_MODEL_SLOTS	( MAX_MODELS - 256 )
+
+// sbox.ModelInfo( model ): precaches it. { solids, ragdoll, mins, maxs }, or
+// nil and why not
+static int sbox_ModelInfo( lua_State *L )
+{
+	const char *pModel = luaL_checkstring( L, 1 );
+	const char *pWhy = NULL;
+	int index = -1;
+	if ( Q_strnicmp( pModel, "models/", 7 ) || !filesystem->FileExists( pModel, "GAME" ) )
+		pWhy = "no such model";
+	else
+	{
+		index = modelinfo->GetModelIndex( pModel );
+		if ( index < 0 )
+		{
+			INetworkStringTable *pTable = networkstringtable->FindTable( "modelprecache" );
+			if ( pTable && pTable->GetNumStrings() >= SB_MODEL_SLOTS )
+				pWhy = "this map has no room for more models";
+			else
+			{
+				bool allowed = CBaseEntity::IsPrecacheAllowed();
+				CBaseEntity::SetAllowPrecache( true );
+				index = CBaseEntity::PrecacheModel( pModel );
+				CBaseEntity::SetAllowPrecache( allowed );
+			}
+		}
+	}
+	const model_t *pData = index >= 0 ? modelinfo->GetModel( index ) : NULL;
+	if ( !pWhy && !pData )
+		pWhy = "it would not load";
+	if ( pWhy )
+	{
+		lua_pushnil( L );
+		lua_pushstring( L, pWhy );
+		return 2;
+	}
+
+	Vector mins, maxs;
+	modelinfo->GetModelBounds( pData, mins, maxs );
+	vcollide_t *pCollide = modelinfo->GetVCollide( index );
+	lua_createtable( L, 0, 4 );
+	lua_pushinteger( L, pCollide ? pCollide->solidCount : 0 );
+	lua_setfield( L, -2, "solids" );
+	lua_pushboolean( L, pCollide && pCollide->solidCount > 1 && pCollide->pKeyValues &&
+					 V_stristr( pCollide->pKeyValues, "ragdollconstraint" ) );
+	lua_setfield( L, -2, "ragdoll" );
+	lua_pushvector( L, mins );
+	lua_setfield( L, -2, "mins" );
+	lua_pushvector( L, maxs );
+	lua_setfield( L, -2, "maxs" );
+	return 1;
+}
+
+// sbox.InitBoxPhysics( sb_boxprop, mins, maxs, mass ) -> true if it has a body
+static int sbox_InitBoxPhysics( lua_State *L )
+{
+	CSandboxBoxProp *p = dynamic_cast< CSandboxBoxProp * >( luaL_checkentity( L, 1 ) );
+	luaL_argcheck( L, p != NULL, 1, "not an sb_boxprop" );
+	Vector mins = luaL_checkvector( L, 2 ), maxs = luaL_checkvector( L, 3 );
+	float mass = luaL_checknumber( L, 4 );
+	bool sane = mass >= 1 && mass <= 50000;
+	for ( int i = 0; i < 3; i++ )
+	{
+		sane = sane && maxs[i] - mins[i] >= 0.5f && maxs[i] - mins[i] <= 4096;
+	}
+	lua_pushboolean( L, sane && p->InitBox( mins, maxs, mass ) );
+	return 1;
+}
+
+// sbox.FindEffect( player ) -> the effect whose origin the player aims at
+static int sbox_FindEffect( lua_State *L )
+{
+	CBasePlayer *pPlayer = luaL_checkplayer( L, 1 );
+	Vector forward;
+	pPlayer->EyeVectors( &forward );
+	float distance;
+	CBaseEntity *p = SB_AimedEffect( pPlayer->Weapon_ShootPosition(), forward, 4096, &distance );
+	if ( p )
+		lua_pushentity( L, p );
+	else
+		lua_pushnil( L );
+	return 1;
+}
+
+// sbox.SetBodygroups( entity, "B010000000" ): a digit for each body group
+static int sbox_SetBodygroups( lua_State *L )
+{
+	CBaseAnimating *p = luaL_checkentity( L, 1 )->GetBaseAnimating();
+	const char *s = luaL_checkstring( L, 2 );
+	if ( p && s[0] == 'B' )
+	{
+		for ( int i = 0; s[i + 1] && i < p->GetNumBodyGroups(); i++ )
+		{
+			int value = s[i + 1] - '0';
+			if ( value >= 0 && value < p->GetBodygroupCount( i ) )
+				p->SetBodygroup( i, value );
+		}
+	}
+	return 0;
+}
+
 static const luaL_Reg sboxlib[] =
 {
 	{ "Animate", sbox_Animate },
 	{ "CanAnimate", sbox_CanAnimate },
+	{ "FindEffect", sbox_FindEffect },
+	{ "FindModel", sbox_FindModel },
 	{ "GetLayer", sbox_GetLayer },
 	{ "GetLayerCycle", sbox_GetLayerCycle },
 	{ "IsAnimated", sbox_IsAnimated },
+	{ "InitBoxPhysics", sbox_InitBoxPhysics },
 	{ "IsMapEntity", sbox_IsMapEntity },
+	{ "ModelInfo", sbox_ModelInfo },
+	{ "ModelKey", sbox_ModelKey },
+	{ "Models", sbox_Models },
 	{ "RemoveClutter", sbox_RemoveClutter },
 	{ "SequenceCount", sbox_SequenceCount },
+	{ "SetBodygroups", sbox_SetBodygroups },
 	{ "SetLayer", sbox_SetLayer },
 	{ "ShowAnimations", sbox_ShowAnimations },
 	{ "StepSound", sbox_StepSound },

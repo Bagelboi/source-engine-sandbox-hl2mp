@@ -18,12 +18,46 @@ SB.Precaching = precaching
 -- the class that makes a category that is not an NPC or a scripted entity
 local classes = { ragdoll = "prop_ragdoll", button = "sb_button" }
 
+-- Any installed model, by the id of SBModelId: what it spawns as is decided
+-- here, from the model itself. Returns { id, model, kind, ... } or nil, why.
+local MODELCATS = { prop = true, ragdoll = true, effect = true, model = true }
+local MAX_BOX, FLAT = 1024, 1
+
+local function modelentry( id )
+  local key, skin, body = SBParseModelId( id )
+  local model = key and sbox.FindModel( key )
+  if ( not model ) then return nil, "that model is not installed" end
+  local m, why = sbox.ModelInfo( model )
+  if ( not m ) then return nil, why end
+  local info = { id = id, model = model, mins = m.mins, maxs = m.maxs, body = body,
+                 keys = skin and { skin = skin } or nil }
+  if ( m.ragdoll ) then
+    info.kind = "ragdoll"
+  elseif ( m.solids > 0 ) then
+    info.kind, info.class = "prop", "prop_physics_override"
+  else
+    -- no collision data: a box of its bounds, unless that makes no sense
+    local x, y, z = m.maxs.x - m.mins.x, m.maxs.y - m.mins.y, m.maxs.z - m.mins.z
+    if ( math.min( x, y, z ) >= FLAT and math.max( x, y, z ) <= MAX_BOX ) then
+      info.kind, info.class = "prop", "sb_boxprop"
+      -- about as heavy as wood, from what a crate to a car takes up
+      info.mass = math.floor( math.min( math.max( x * y * z * 0.001, 2 ), 1000 ) )
+    else
+      info.kind, info.class = "effect", "sb_effect"
+    end
+  end
+  return info
+end
+SB.ModelEntry = modelentry
+
 local function entry( cat, id )
   if ( cat == "sent" ) then
     return SBFind( SBScripted( "entity" ), id )
   end
   local list = SBLists[ cat ]
-  return list and SBFind( list, id )
+  local found = list and SBFind( list, id )
+  if ( found ) then return found end
+  if ( MODELCATS[ cat ] and SBParseModelId( id ) ) then return modelentry( id ) end
 end
 SB.Entry = entry
 
@@ -50,6 +84,11 @@ local function create( info, cat, pos, ang, weapon )
   ent:DispatchSpawn()
   if ( not IsValid( ent ) ) then return nil end
   ent:Activate()
+  if ( info.body ) then sbox.SetBodygroups( ent, info.body ) end
+  if ( info.mass and not sbox.InitBoxPhysics( ent, info.mins, info.maxs, info.mass ) ) then
+    UTIL.Remove( ent )
+    return nil
+  end
   return ent
 end
 
@@ -58,22 +97,23 @@ end
 -- Returns the record, or nil and why not.
 function SB.SpawnObject( ply, cat, id, pos, ang, opts )
   opts = opts or {}
-  local info = entry( cat, id )
-  if ( not info ) then return nil, "unknown " .. tostring( cat ) end
+  local info, unknown = entry( cat, id )
+  if ( not info ) then return nil, unknown or ( "unknown " .. tostring( cat ) ) end
+  cat = info.kind or cat
   if ( opts.weapon and not weaponchoices[ opts.weapon ] ) then return nil, "unknown weapon" end
   local ok, why = SB.CheckLimit( ply, cat )
   if ( not ok ) then return nil, why end
 
   local ent = precaching( create, info, cat, pos, ang, opts.weapon )
   if ( not IsValid( ent ) ) then return nil, "could not create it" end
-  if ( info.model and cat ~= "npc" and not ent:VPhysicsGetObject() ) then
+  if ( info.model and cat ~= "npc" and cat ~= "effect" and not ent:VPhysicsGetObject() ) then
     UTIL.Remove( ent )
     return nil, "it has no physics"
   end
   local n = opts.place
   if ( n and cat ~= "ragdoll" ) then
     -- move out of the surface by as much as the box reaches into it
-    local mins, maxs = ent:WorldAlignMins(), ent:WorldAlignMaxs()
+    local mins, maxs = info.mins or ent:WorldAlignMins(), info.maxs or ent:WorldAlignMaxs()
     local out = math.max( -mins.x * n.x, -maxs.x * n.x, 0 ) + math.max( -mins.y * n.y, -maxs.y * n.y, 0 ) +
                 math.max( -mins.z * n.z, -maxs.z * n.z, 0 )
     ent:Teleport( pos + n * ( out + 1 ), ang, Vector( 0, 0, 0 ) )
@@ -95,6 +135,12 @@ function SB.EyeTrace( ply, distance )
 end
 
 function SB.SpawnAtAim( ply, cat, id, weapon )
+  -- "model": the server says what it is
+  if ( cat == "model" ) then
+    local info, why = modelentry( id )
+    if ( not info ) then return nil, why end
+    cat = info.kind
+  end
   local tr = SB.EyeTrace( ply )
   if ( not tr ) then return nil, "look at a surface nearer to you" end
   local yaw = ply:EyeAngles().y
@@ -102,12 +148,12 @@ function SB.SpawnAtAim( ply, cat, id, weapon )
   if ( cat == "npc" or cat == "ragdoll" ) then yaw = yaw + 180 end
   local lift = ( cat == "ragdoll" and 48 ) or ( cat == "npc" and 8 ) or 32
   local n = tr.normal
-  local place = ( cat == "prop" or cat == "sent" ) and n or nil
+  local place = ( cat == "prop" or cat == "sent" or cat == "effect" ) and n or nil
   if ( cat == "npc" ) then place = n end
   return SB.SpawnObject( ply, cat, id, tr.endpos + n * lift, QAngle( 0, yaw, 0 ), { weapon = weapon, place = place } )
 end
 
-local spawnable = { prop = true, ragdoll = true, npc = true, sent = true }
+local spawnable = { prop = true, ragdoll = true, npc = true, sent = true, model = true }
 
 SB.AddAction( "spawn", function( ply, args )
   local cat, id, weapon = args[ 1 ], args[ 2 ], args[ 3 ]

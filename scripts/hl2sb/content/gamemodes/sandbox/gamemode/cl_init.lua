@@ -12,6 +12,8 @@ include( "shared.lua" )
 include( "in_main.lua" )
 include( "spawnlists.lua" )
 include( "scripted_controls/buildmenu.lua" )
+include( "spawnlists_gmod.lua" )
+include( "scripted_controls/proptree.lua" )
 include( "scripted_controls/animlist.lua" )
 include( "cl_toolhud.lua" )
 

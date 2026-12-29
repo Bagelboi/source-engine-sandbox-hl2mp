@@ -33,6 +33,14 @@
 #include "lua.hpp"
 #include "luamanager.h"
 #include "luasrclib.h"
+#include "view.h"
+#include "view_scene.h"
+#include <vgui_controls/TextEntry.h>
+#include "vgui/IInput.h"
+#include <vgui_controls/EditablePanel.h>
+#include <vgui_controls/lPanel.h>
+#include "sb_modelindex.h"
+#include "sb_effects.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -78,6 +86,97 @@ static void MsgFunc_SBoxClean( bf_read &msg )
 }
 
 //-----------------------------------------------------------------------------
+// Effects: models that only stand there. The physics gun takes them by their
+// origin, where the menu's Lua draws a halo.
+//-----------------------------------------------------------------------------
+class C_SandboxEffect;
+static CUtlVector< C_SandboxEffect * > s_Effects;
+
+class C_SandboxEffect : public C_BaseAnimating
+{
+public:
+	DECLARE_CLASS( C_SandboxEffect, C_BaseAnimating );
+	DECLARE_CLIENTCLASS();
+
+	C_SandboxEffect() { s_Effects.AddToTail( this ); }
+	virtual ~C_SandboxEffect() { s_Effects.FindAndRemove( this ); }
+};
+
+IMPLEMENT_CLIENTCLASS_DT( C_SandboxEffect, DT_SandboxEffect, CSandboxEffect )
+END_RECV_TABLE()
+
+bool SB_IsEffect( CBaseEntity *pEntity )
+{
+	return dynamic_cast< C_SandboxEffect * >( pEntity ) != NULL;
+}
+
+CBaseEntity *SB_AimedEffect( const Vector &start, const Vector &forward, float maxDistance, float *pDistance )
+{
+	C_BaseEntity *pBest = NULL;
+	FOR_EACH_VEC( s_Effects, i )
+	{
+		float distance;
+		if ( !s_Effects[i]->IsDormant() && SB_AimsAt( start, forward, s_Effects[i]->GetAbsOrigin(), &distance ) &&
+			 distance <= maxDistance )
+		{
+			maxDistance = *pDistance = distance;
+			pBest = s_Effects[i];
+		}
+	}
+	return pBest;
+}
+
+//-----------------------------------------------------------------------------
+// The spawn menu's search box. Lua has no text fields: it places this one over
+// its panel and reads it. Typing needs the keyboard, which the menu otherwise
+// leaves with the game, so the box is a popup of its own and takes the keys only
+// while it is typed in.
+//-----------------------------------------------------------------------------
+class CSandboxSearch : public vgui::TextEntry
+{
+	DECLARE_CLASS_SIMPLE( CSandboxSearch, vgui::TextEntry );
+public:
+	CSandboxSearch( vgui::Panel *pParent ) : BaseClass( pParent, "SandboxSearch" ), m_bTyping( false )
+	{
+		MakePopup( false );
+		SetKeyBoardInputEnabled( false );
+	}
+
+	virtual void OnMousePressed( vgui::MouseCode code )
+	{
+		// no right click menu
+		if ( code != MOUSE_LEFT )
+			return;
+		SetTyping( true );
+		BaseClass::OnMousePressed( code );
+	}
+
+	virtual void OnMouseDoublePressed( vgui::MouseCode code ) { OnMousePressed( code ); }
+
+	// keys go to the popup itself: nothing above it is asked for the focus (the
+	// panels up there crash on the question)
+	virtual void OnRequestFocus( vgui::VPANEL subFocus, vgui::VPANEL defaultPanel ) {}
+
+	virtual void OnKeyCodeTyped( vgui::KeyCode code )
+	{
+		if ( code == KEY_ENTER || code == KEY_PAD_ENTER || code == KEY_ESCAPE )
+			SetTyping( false );
+		else
+			BaseClass::OnKeyCodeTyped( code );
+	}
+
+	void SetTyping( bool bTyping )
+	{
+		m_bTyping = bTyping;
+		SetKeyBoardInputEnabled( bTyping );
+	}
+
+	bool m_bTyping;
+};
+
+static vgui::DHANDLE< CSandboxSearch > s_hSearch;
+
+//-----------------------------------------------------------------------------
 // Icons: a model is drawn once into a small render target, written out as a
 // texture and used from there, also after a restart. One model a frame.
 //-----------------------------------------------------------------------------
@@ -91,6 +190,7 @@ struct SandboxIcon_t
 	int state;
 	int texture;
 	int blank;		// pictures with nothing in them
+	int wanted;		// the frame a menu last drew it, -1: asked for otherwise
 };
 
 class CSandboxIcons : public CAutoGameSystemPerFrame
@@ -107,6 +207,8 @@ public:
 			m_bHooked = true;
 		}
 		s_iAnimEntity = 0;
+		// while the map loads rather than when the spawn menu first opens
+		s_Models.Build();
 	}
 
 	virtual void LevelShutdownPreEntity() { m_Queue.RemoveAll(); }
@@ -116,7 +218,7 @@ public:
 		int i = m_Icons.Find( pModel );
 		if ( i == m_Icons.InvalidIndex() )
 		{
-			SandboxIcon_t icon = { ICON_WAITING, -1, 0 };
+			SandboxIcon_t icon = { ICON_WAITING, -1, 0, -1 };
 			i = m_Icons.Insert( pModel, icon );
 			char name[MAX_PATH];
 			IconName( pModel, name, sizeof( name ) );
@@ -145,15 +247,29 @@ public:
 		return s_IconTarget.IsValid();
 	}
 
+	// a few a frame, as long as they are quick
 	virtual void PostRender()
 	{
-		if ( !m_Queue.Count() || !engine->IsInGame() || !IconTarget() )
+		double start = Plat_FloatTime();
+		for ( int n = 0; n < 4 && m_Queue.Count() && Plat_FloatTime() - start < 0.008; n++ )
+		{
+			DrawNext();
+		}
+	}
+
+private:
+	void DrawNext()
+	{
+		if ( !engine->IsInGame() || !IconTarget() )
 			return;
 
 		CUtlString model = m_Queue[0];
 		m_Queue.Remove( 0 );
 		int i = m_Icons.Find( model.Get() );
 		if ( i == m_Icons.InvalidIndex() )
+			return;
+		// the page was turned: asked for again when it is back
+		if ( m_Icons[i].wanted >= 0 && gpGlobals->framecount - m_Icons[i].wanted > 4 )
 			return;
 
 		char name[MAX_PATH];
@@ -323,15 +439,6 @@ private:
 			g_pStudioRender->SetAmbientLightColors( cube );
 			g_pStudioRender->SetLocalLights( 0, NULL );
 
-			// faces are not flexed and nothing is skinned by the CPU: that code
-			// in this build of the renderer crashes on some models
-			StudioRenderConfig_t config, pictures;
-			g_pStudioRender->GetCurrentConfig( config );
-			pictures = config;
-			pictures.bFlex = false;
-			pictures.bNoSoftware = true;
-			g_pStudioRender->UpdateConfig( pictures );
-
 			modelrender->SuppressEngineLighting( true );
 			float color[3] = { 1.0f, 1.0f, 1.0f };
 			render->SetColorModulation( color );
@@ -350,7 +457,6 @@ private:
 			modelrender->SuppressEngineLighting( false );
 			pRenderContext->Flush();
 			pRenderContext->ReadPixels( 0, 0, SB_ICON_SIZE, SB_ICON_SIZE, pixels.Base(), IMAGE_FORMAT_BGRA8888 );
-			g_pStudioRender->UpdateConfig( config );
 			render->PopView( frustum );
 		}
 		mdlcache->Release( handle );
@@ -401,6 +507,7 @@ static int sbox_IconState( lua_State *L )
 static int sbox_DrawModelIcon( lua_State *L )
 {
 	SandboxIcon_t &icon = s_Icons.Get( CheckModel( L, 1 ) );
+	icon.wanted = gpGlobals->framecount;
 	int x = luaL_checkint( L, 2 ), y = luaL_checkint( L, 3 ), size = luaL_checkint( L, 4 );
 	if ( icon.state == ICON_READY )
 	{
@@ -453,12 +560,103 @@ static int sbox_Sequences( lua_State *L )
 	return 2;
 }
 
+// sbox.EffectHalos() -> { { x =, y =, distance = }, ... }: where on the screen
+// the origins of the effects are
+static int sbox_EffectHalos( lua_State *L )
+{
+	lua_newtable( L );
+	int n = 0;
+	FOR_EACH_VEC( s_Effects, i )
+	{
+		Vector screen, origin = s_Effects[i]->GetAbsOrigin();
+		if ( s_Effects[i]->IsDormant() || ScreenTransform( origin, screen ) )
+			continue;
+		lua_createtable( L, 0, 3 );
+		lua_pushinteger( L, ( screen.x + 1 ) * 0.5f * ScreenWidth() );
+		lua_setfield( L, -2, "x" );
+		lua_pushinteger( L, ( 1 - screen.y ) * 0.5f * ScreenHeight() );
+		lua_setfield( L, -2, "y" );
+		lua_pushnumber( L, MainViewOrigin().DistTo( origin ) );
+		lua_setfield( L, -2, "distance" );
+		lua_rawseti( L, -2, ++n );
+	}
+	return 1;
+}
+
+// sbox.SearchBox( panel, x, y, w, h ): shows the search box there, on that panel
+static int sbox_SearchBox( lua_State *L )
+{
+	vgui::Panel *pParent = luaL_checkpanel( L, 1 );
+	CSandboxSearch *p = s_hSearch.Get();
+	if ( !p || p->GetParent() != pParent )
+	{
+		if ( p )
+			p->MarkForDeletion();
+		p = new CSandboxSearch( pParent );
+		s_hSearch = p;
+	}
+	p->SetBounds( luaL_checkint( L, 2 ), luaL_checkint( L, 3 ), luaL_checkint( L, 4 ), luaL_checkint( L, 5 ) );
+	p->SetMouseInputEnabled( true );
+	p->SetVisible( true );
+	// above the menu, which comes to the front each time it is shown
+	p->MoveToFront();
+	return 0;
+}
+
+static int sbox_HideSearchBox( lua_State *L )
+{
+	CSandboxSearch *p = s_hSearch.Get();
+	if ( p )
+	{
+		if ( p->m_bTyping )
+			p->SetTyping( false );
+		p->SetVisible( false );
+	}
+	return 0;
+}
+
+// sbox.SearchText() -> what is in the box, and whether it is being typed in
+static int sbox_SearchText( lua_State *L )
+{
+	CSandboxSearch *p = s_hSearch.Get();
+	char text[64] = "";
+	if ( p )
+		p->GetText( text, sizeof( text ) );
+	lua_pushstring( L, text );
+	lua_pushboolean( L, p && p->m_bTyping );
+	return 2;
+}
+
+static int sbox_SetSearchText( lua_State *L )
+{
+	const char *pText = luaL_checkstring( L, 1 );
+	if ( s_hSearch.Get() )
+		s_hSearch->SetText( pText );
+	return 0;
+}
+
+// sbox.Clock() -> seconds, for timing the menu
+static int sbox_Clock( lua_State *L )
+{
+	lua_pushnumber( L, Plat_FloatTime() );
+	return 1;
+}
+
 static const luaL_Reg sboxlib[] =
 {
 	{ "AnimTarget", sbox_AnimTarget },
+	{ "Clock", sbox_Clock },
 	{ "DrawModelIcon", sbox_DrawModelIcon },
+	{ "EffectHalos", sbox_EffectHalos },
+	{ "FindModel", sbox_FindModel },
+	{ "HideSearchBox", sbox_HideSearchBox },
 	{ "IconState", sbox_IconState },
+	{ "ModelKey", sbox_ModelKey },
+	{ "Models", sbox_Models },
+	{ "SearchBox", sbox_SearchBox },
+	{ "SearchText", sbox_SearchText },
 	{ "Sequences", sbox_Sequences },
+	{ "SetSearchText", sbox_SetSearchText },
 	{ NULL, NULL }
 };
 

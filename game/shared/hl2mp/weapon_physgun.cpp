@@ -74,6 +74,10 @@ static bool IsDraggableNPC( CBaseEntity *pEntity )
 
 class CWeaponGravityGun;
 
+#ifdef HL2SB
+#include "sb_effects.h"
+#endif
+
 #ifdef CLIENT_DLL
 CLIENTEFFECT_REGISTER_BEGIN( PrecacheEffectGravityGun )
 CLIENTEFFECT_MATERIAL( "sprites/physbeam1" )
@@ -836,6 +840,18 @@ void CWeaponGravityGun::EffectUpdate( void )
 	Vector end = tr.endpos;
 	float distance = tr.fraction * 4096;
 
+#ifdef HL2SB
+	// an effect has nothing to trace against: it is taken by its origin, unless
+	// something else is clearly in front of it
+	if ( m_hObject == NULL )
+	{
+		float effectDistance;
+		CBaseEntity *pEffect = SB_AimedEffect( start, forward, distance + ( tr.DidHitNonWorldEntity() ? -16 : 64 ), &effectDistance );
+		if ( pEffect )
+			AttachObject( pEffect, NULL, 0, start, pEffect->GetAbsOrigin(), effectDistance );
+	}
+#endif
+
 	if ( m_hObject == NULL && tr.DidHitNonWorldEntity() )
 	{
 		CBaseEntity *pEntity = tr.m_pEnt;
@@ -1138,9 +1154,29 @@ void CWeaponGravityGun::DragUpdate( void )
 		return;
 	}
 
-	Vector forward;
-	pPlayer->EyeVectors( &forward );
+	Vector forward, right;
+	pPlayer->EyeVectors( &forward, &right );
 	Vector target = pPlayer->Weapon_ShootPosition() + forward * m_distance + m_vecDragOffset;
+	if ( SB_IsEffect( pEntity ) )
+	{
+		// nothing to run into: it goes where it is held, and turns with the mouse
+		pEntity->SetAbsOrigin( target );
+		m_movementLength = 0;
+		const CUserCmd *pCmd = pPlayer->GetCurrentCommand();
+		if ( m_bIsCurrentlyRotating && pCmd && ( pCmd->mousedx || pCmd->mousedy ) )
+		{
+			VMatrix current, yaw, pitch, turned, result;
+			MatrixFromAngles( pEntity->GetAbsAngles(), current );
+			MatrixBuildRotationAboutAxis( yaw, Vector( 0, 0, 1 ), pCmd->mousedx * 0.05f );
+			MatrixBuildRotationAboutAxis( pitch, right, pCmd->mousedy * 0.05f );
+			MatrixMultiply( yaw, current, turned );
+			MatrixMultiply( pitch, turned, result );
+			QAngle angles;
+			MatrixToAngles( result, angles );
+			pEntity->SetAbsAngles( angles );
+		}
+		return;
+	}
 	Vector pos = pEntity->GetAbsOrigin();
 	Vector next = pos + ( target - pos ) * MIN( 1.0f, gpGlobals->frametime * 15.0f );
 	m_movementLength = ( next - pos ).Length();
@@ -1186,7 +1222,7 @@ void CWeaponGravityGun::DragEnd( void )
 	CBaseEntity *pEntity = m_hDragged;
 	m_bDragNPC = false;
 	m_hDragged = NULL;
-	if ( !pEntity )
+	if ( !pEntity || SB_IsEffect( pEntity ) )
 		return;
 
 	if ( pEntity->GetMoveType() == MOVETYPE_NONE )
@@ -1286,7 +1322,7 @@ void CWeaponGravityGun::AttachObject( CBaseEntity *pObject, IPhysicsObject *pPhy
 	m_physicsBone = physicsbone;
 	m_useDown = false;
 #ifdef HL2SB
-	if ( IsDraggableNPC( pObject ) )
+	if ( IsDraggableNPC( pObject ) || SB_IsEffect( pObject ) )
 	{
 		m_distance = distance;
 		m_physicsBone = 0;
@@ -1661,5 +1697,15 @@ bool CWeaponGravityGun::HasAnyAmmo( void )
 //=========================================================
 bool CWeaponGravityGun::Reload( void )
 {
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+	// an effect that is held is removed
+	if ( m_bDragNPC && m_hDragged && SB_IsEffect( m_hDragged ) )
+	{
+		CBaseEntity *pEffect = m_hDragged;
+		DetachObject();
+		UTIL_Remove( pEffect );
+		return true;
+	}
+#endif
 	return false;
 }

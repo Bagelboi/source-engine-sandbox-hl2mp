@@ -342,6 +342,27 @@ try {
 			Start-Sleep -Seconds 1
 			Send-Game '-attack'
 			Invoke-Suite server features_death
+
+			# the Props tab and its models; the box needs a moment to fall
+			Start-Sleep -Seconds 3
+			Invoke-Suite server proplists
+			Start-Sleep -Seconds 3
+			Invoke-Suite server proplists_after
+			Invoke-Suite client proplists_client
+
+			# the physgun on an effect
+			Invoke-Suite server physeffect
+			Start-Sleep -Seconds 2
+			Send-Game '+attack'
+			Start-Sleep -Seconds 1
+			Invoke-Suite server physeffect_held
+			Start-Sleep -Seconds 1
+			Invoke-Suite client physeffect_client
+			Send-Game '-attack'
+			Start-Sleep -Seconds 1
+			Invoke-Suite server physeffect_after
+			Start-Sleep -Seconds 1
+			Invoke-Suite client physeffect_away
 		}
 
 		# scripted entities and weapons; the objects stay for the map change

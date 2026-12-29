@@ -11,6 +11,13 @@ end
 SB.Tools.remover = {
   left = function( ply, tr )
     local ent = tr.m_pEnt
+    -- effects have nothing to trace against: by their origin, if it is not
+    -- behind what was hit
+    local effect = sbox.FindEffect( ply )
+    local from = ply:Weapon_ShootPosition()
+    if ( IsValid( effect ) and ( effect:GetAbsOrigin() - from ):Length() <= ( tr.endpos - from ):Length() + 64 ) then
+      ent = effect
+    end
     if ( not removable( ent ) ) then return false end
     SB.Unlink( ent )
     local r = SB.RecordOf( ent )
