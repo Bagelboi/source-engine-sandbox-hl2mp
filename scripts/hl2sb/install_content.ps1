@@ -36,5 +36,8 @@ foreach ($file in Get-ChildItem $source -Recurse -File) {
 $installed.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Value) $($_.Name)" } | Set-Content $record -Encoding UTF8
 Write-Host "$copied files installed, $skipped left alone"
 
-# the footstep sounds of the GMod 9 pack, if it is there
+# the footstep sounds, the tool models and the other models of the GMod 9 pack,
+# if it is there
 & (Join-Path $PSScriptRoot 'install_gmod9_sounds.ps1') -GameDir $GameDir
+& (Join-Path $PSScriptRoot 'install_gmod9_assets.ps1') -GameDir $GameDir
+& (Join-Path $PSScriptRoot 'install_gmod9_content.ps1') -GameDir $GameDir

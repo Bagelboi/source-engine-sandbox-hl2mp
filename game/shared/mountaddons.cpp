@@ -4,6 +4,10 @@
 //          An addon holds the same folders as the game: lua, models, materials,
 //          sound.
 //
+//          hl2sb: and each folder in mounted, for content of other games
+//          (install_gmod9_content.ps1): models and materials only, no Lua,
+//          and found after everything of the game.
+//
 //===========================================================================//
 
 #include "cbase.h"
@@ -39,4 +43,20 @@ void MountAddons( void )
 #endif
 	}
 	g_pFullFileSystem->FindClose( fh );
+
+#ifdef HL2SB
+	for ( const char *fn = g_pFullFileSystem->FindFirstEx( "mounted\\*", "MOD", &fh ); fn; fn = g_pFullFileSystem->FindNext( fh ) )
+	{
+		if ( fn[0] == '.' || !g_pFullFileSystem->FindIsDirectory( fh ) )
+			continue;
+
+		char path[ MAX_PATH ];
+		Q_snprintf( path, sizeof( path ), "%s\\mounted\\%s", gamePath, fn );
+		filesystem->AddSearchPath( path, "GAME", PATH_ADD_TO_TAIL );
+#ifndef CLIENT_DLL
+		Msg( "Mounting content \"%s\"...\n", fn );
+#endif
+	}
+	g_pFullFileSystem->FindClose( fh );
+#endif
 }
