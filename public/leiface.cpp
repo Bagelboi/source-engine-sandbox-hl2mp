@@ -11,6 +11,7 @@
 #include "cbase.h"
 #include "luamanager.h"
 #include "luasrclib.h"
+#include "lbaseentity_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -35,6 +36,17 @@ static int engine_ChangeTeam (lua_State *L) {
 
 static int engine_CopyFile (lua_State *L) {
   lua_pushboolean(L, engine->CopyFile(luaL_checkstring(L, 1), luaL_checkstring(L, 2)));
+  return 1;
+}
+
+static int engine_CreateFakeClient (lua_State *L) {
+  edict_t *pEdict = engine->CreateFakeClient(luaL_checkstring(L, 1));
+  lua_pushentity(L, pEdict ? CBaseEntity::Instance(pEdict) : NULL);
+  return 1;
+}
+
+static int engine_IndexOfEdict (lua_State *L) {
+  lua_pushinteger(L, luaL_checkentity(L, 1)->entindex());
   return 1;
 }
 
@@ -236,7 +248,9 @@ static const luaL_Reg enginelib[] = {
   {"ChangeLevel",  engine_ChangeLevel},
   {"ChangeTeam",  engine_ChangeTeam},
   {"CopyFile", engine_CopyFile},
+  {"CreateFakeClient", engine_CreateFakeClient},
   {"ForceExactFile", engine_ForceExactFile},
+  {"IndexOfEdict", engine_IndexOfEdict},
   {"ForceSimpleMaterial", engine_ForceSimpleMaterial},
   {"GetAppID", engine_GetAppID},
   {"GetClientConVarValue", engine_GetClientConVarValue},

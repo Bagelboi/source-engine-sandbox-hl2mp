@@ -208,6 +208,52 @@ static void luasrc_openlibs_client (lua_State *L) {
   lua_setfilefilter(L, luasrc_SandboxFilter);
 }
 
+// Removes from the table on top of the stack every function that neither has one
+// of the prefixes nor is named.
+static void luasrc_keeponly (lua_State *L, const char *const *prefixes, const char *const *names) {
+  lua_pushnil(L);
+  while (lua_next(L, -2) != 0) {
+    if (lua_type(L, -2) == LUA_TSTRING && lua_isfunction(L, -1)) {
+      const char *name = lua_tostring(L, -2);
+      bool bKeep = name[0] == '_' && name[1] == '_';
+      for (const char *const *p = prefixes; !bKeep && *p; p++)
+        bKeep = Q_strncmp(name, *p, Q_strlen(*p)) == 0;
+      for (const char *const *n = names; !bKeep && *n; n++)
+        bKeep = Q_strcmp(name, *n) == 0;
+      if (!bKeep) {
+        lua_pushvalue(L, -2);
+        lua_pushnil(L);
+        lua_rawset(L, -5);  /* assigning nil is allowed during a traversal */
+      }
+    }
+    lua_pop(L, 1);
+  }
+}
+
+// The entity bindings reach deep into the engine and a server can supply the
+// client script that calls them, so client states get the reading half only,
+// plus sounds. A function is missing until someone has checked it is safe.
+static void luasrc_restrictentities (lua_State *L) {
+  static const char *prefixes[] = { "Get", "Is", "Has", "Eye", "World", "Local", NULL };
+  static const char *entityNames[] = { "entindex", "BlocksLOS", "BloodColor", "BoundingRadius", "DidHit",
+    "DidHitWorld", "DidHitNonWorldEntity", "EmitSound", "EmitAmbientSound", "StopSound", "PrecacheSound",
+    "PrecacheScriptSound", "InSameTeam", "ShouldCollide", NULL };
+  static const char *metatables[] = { "CBaseEntity", "CBasePlayer", "CHL2MP_Player", "CBaseCombatWeapon", "CGameTrace" };
+  for (int i = 0; i < (int)ARRAYSIZE( metatables ); i++) {
+    lua_getfield(L, LUA_REGISTRYINDEX, metatables[i]);
+    if (lua_istable(L, -1))
+      luasrc_keeponly(L, prefixes, entityNames);
+    lua_pop(L, 1);
+  }
+
+  static const char *utilPrefixes[] = { "Trace", "SharedRandom", NULL };
+  static const char *utilNames[] = { "VecToYaw", "VecToPitch", "YawToVector", "PointContents", "IsLowViolence",
+    "ShouldShowBlood", "IsSpaceEmpty", "PlayerByIndex", "EntityHasMatchingRootParent", NULL };
+  lua_getglobal(L, "UTIL");
+  luasrc_keeponly(L, utilPrefixes, utilNames);
+  lua_pop(L, 1);
+}
+
 // Scripts reach metatables through _R. Give client states a copy of those
 // instead of the registry, so the entries the bindings type check against
 // cannot be swapped. Call after all the libraries are open.
@@ -457,6 +503,7 @@ void luasrc_init (void) {
 
   luasrc_openlibs(L);
 #ifdef CLIENT_DLL
+  luasrc_restrictentities(L);
   luasrc_copyregistry(L);
 #endif
   luasrc_hookstate(L);

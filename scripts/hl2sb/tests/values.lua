@@ -84,7 +84,7 @@ T.raises("convar_name_checked", "invalid name", function() ConVar('x"\nquit', "1
 T.ok("concommand_create", "registered", function()
   require("concommand")
   concommand.Create("luatest_" .. T.side .. "_cmd", function(pPlayer, cmd, args)
-    print("concommand ran " .. tostring(cmd) .. " " .. tostring(args))
+    print("concommand ran " .. tostring(cmd) .. " " .. tostring(args) .. " by " .. pPlayer:GetClassname())
   end, "test command")
   return true
 end)

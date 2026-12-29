@@ -176,8 +176,18 @@ try {
 		$from = Get-LineCount
 		Send-Game 'luatest_server_cmd one two'
 		Send-Game 'luatest_client_cmd three four'
-		$null = Expect-Log "$phase.server_concommand" '\[server\] print: concommand ran luatest_server_cmd one two' $from 10
-		$null = Expect-Log "$phase.client_concommand" '\[client\] print: concommand ran luatest_client_cmd three four' $from 10
+		$null = Expect-Log "$phase.server_concommand" '\[server\] print: concommand ran luatest_server_cmd one two by player' $from 10
+		$null = Expect-Log "$phase.client_concommand" '\[client\] print: concommand ran luatest_client_cmd three four by player' $from 10
+
+		$from = Get-LineCount
+		Send-Game 'lua_dofile tests/entities.lua'
+		$null = Expect-Log "$phase.server_entities_finished" "@@DONE\|$phase\|server\|entities$" $from 30
+		Start-Sleep -Seconds 1	# the removed prop is deleted at the end of a frame
+		Send-Game 'lua_dofile tests/entities_after.lua'
+		$null = Expect-Log "$phase.server_entities_after_finished" "@@DONE\|$phase\|server\|entities_after" $from 30
+		$from = Get-LineCount
+		Send-Game 'lua_dofile_cl tests/entities_client.lua'
+		$null = Expect-Log "$phase.client_entities_finished" "@@DONE\|$phase\|client\|entities_client" $from 30
 
 		$from = Get-LineCount
 		Send-Game 'lua_dofile_cl tests/_bytecode.lua'
@@ -232,7 +242,7 @@ finally {
 		}
 
 		# errors other than the ones the tests provoke on purpose
-		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|module ''UTIL'' not found'
+		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|module ''surface'' not found'
 		$unexpected = @($lines | Where-Object { $_ -match '\] (error: |PANIC)' -and $_ -notmatch $provoked })
 		$shown = if ($unexpected.Count) { $unexpected -join ' // ' } else { 'none' }
 		Add-Result ($unexpected.Count -eq 0) 'log.no_unexpected_errors' 'none' $shown

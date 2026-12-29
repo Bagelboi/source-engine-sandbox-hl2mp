@@ -15,6 +15,7 @@
 #include "luamanager.h"
 #include "luasrclib.h"
 #include "lconvar.h"
+#include "lbaseplayer_shared.h"
 #include "datacache/imdlcache.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -153,6 +154,12 @@ void CC_ConCommand( const CCommand& args )
 
 	MDLCACHE_CRITICAL_SECTION();
 
+#ifdef CLIENT_DLL
+	CBasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
+#else
+	CBasePlayer *pPlayer = UTIL_GetCommandClient();
+#endif
+
 	lua_getglobal( L, "concommand" );
 	if ( lua_istable( L, -1 ) )
 	{
@@ -160,7 +167,7 @@ void CC_ConCommand( const CCommand& args )
 		if ( lua_isfunction( L, -1 ) )
 		{
 			lua_remove( L, -2 );
-			lua_pushnil( L );
+			lua_pushplayer( L, pPlayer );
 			lua_pushstring( L, args[0] );
 			lua_pushstring( L, args.ArgS() );
 			luasrc_pcall( L, 3, 0, 0 );

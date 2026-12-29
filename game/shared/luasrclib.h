@@ -186,6 +186,8 @@ LUALIB_API int (luaopen_vgui) (lua_State *L);
 LUALIB_API int (luaopen_VMatrix) (lua_State *L);
 
 
+LUALIB_API int (luaopen_EntityValues) (lua_State *L);
+
 /* open all Source Engine libraries */
 LUALIB_API void (luasrc_openlibs) (lua_State *L); 
 

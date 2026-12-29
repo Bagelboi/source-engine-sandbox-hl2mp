@@ -38,11 +38,27 @@ static const luaL_Reg luasrclibs[] = {
   {LUA_SURFLIBNAME, luaopen_SURF},
   {LUA_VECTORLIBNAME, luaopen_Vector},
   {LUA_VMATRIXLIBNAME, luaopen_VMatrix},
+  {LUA_GAMETRACELIBNAME, luaopen_CGameTrace},
+  {LUA_BASEENTITYLIBNAME, luaopen_CBaseEntity},
+  {LUA_BASEENTITYLIBNAME, luaopen_CBaseEntity_shared},
+  {LUA_BASEPLAYERLIBNAME, luaopen_CBasePlayer},
+  {LUA_BASEPLAYERLIBNAME, luaopen_CBasePlayer_shared},
+  {LUA_BASECOMBATWEAPONLIBNAME, luaopen_CBaseCombatWeapon},
+  {LUA_HL2MPPLAYERLIBNAME, luaopen_CHL2MP_Player_shared},
+  {LUA_RECIPIENTFILTERLIBNAME, luaopen_CRecipientFilter},
+  {LUA_PASFILTERLIBNAME, luaopen_CPASFilter},
+  {LUA_UTILLIBNAME, luaopen_UTIL_shared},
 #ifndef CLIENT_DLL
   {LUA_FILESYSTEMLIBNAME, luaopen_filesystem},
   {LUA_INETWORKSTRINGTABLELIBNAME, luaopen_INetworkStringTable},
   {LUA_NETWORKSTRINGTABLELIBNAME, luaopen_networkstringtable},
+  {LUA_BASEANIMATINGLIBNAME, luaopen_CBaseAnimating},
+  {LUA_TAKEDAMAGEINFOLIBNAME, luaopen_CTakeDamageInfo},
+  {LUA_ENTLISTLIBNAME, luaopen_gEntList},
+  {LUA_UTILLIBNAME, luaopen_UTIL},
 #endif
+  // the metamethods of all entity classes, after the classes
+  {"EntityValues", luaopen_EntityValues},
   {NULL, NULL}
 };
 
