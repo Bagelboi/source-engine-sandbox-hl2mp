@@ -166,6 +166,7 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud) {
   setnilvalue(registry(L));
   luaZ_initbuffer(L, &g->buff);
   g->panic = NULL;
+  g->filefilter = NULL;
   g->gcstate = GCSpause;
   g->rootgc = obj2gco(L);
   g->sweepstrgc = 0;
@@ -212,3 +213,15 @@ LUA_API void lua_close (lua_State *L) {
   close_state(L);
 }
 
+
+
+LUA_API void lua_setfilefilter (lua_State *L, lua_FileFilter filter) {
+  lua_lock(L);
+  G(L)->filefilter = filter;
+  lua_unlock(L);
+}
+
+
+LUA_API lua_FileFilter lua_getfilefilter (lua_State *L) {
+  return G(L)->filefilter;
+}

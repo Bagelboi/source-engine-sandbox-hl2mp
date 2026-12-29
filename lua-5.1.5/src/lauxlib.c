@@ -555,13 +555,25 @@ LUALIB_API int luaL_loadfile (lua_State *L, const char *filename) {
   int c;
   int fnameindex = lua_gettop(L) + 1;  /* index of filename on the stack */
   lf.extraline = 0;
+  /* HL2SB: a sandboxed state opens only what its filter accepts, never stdin */
+  char resolved[1024];
+  const char *path = filename;
+  lua_FileFilter filter = lua_getfilefilter(L);
+  if (filter != NULL) {
+    if (filename == NULL || !filter(filename, resolved, sizeof(resolved))) {
+      lua_pushfstring(L, "cannot open %s: access denied",
+                         filename ? filename : "stdin");
+      return LUA_ERRFILE;
+    }
+    path = resolved;
+  }
   if (filename == NULL) {
     lua_pushliteral(L, "=stdin");
     lf.f = stdin;
   }
   else {
     lua_pushfstring(L, "@%s", filename);
-    lf.f = fopen(filename, "r");
+    lf.f = fopen(path, "r");
     if (lf.f == NULL) return errfile(L, "open", fnameindex);
   }
   c = getc(lf.f);
@@ -571,7 +583,7 @@ LUALIB_API int luaL_loadfile (lua_State *L, const char *filename) {
     if (c == '\n') c = getc(lf.f);
   }
   if (c == LUA_SIGNATURE[0] && filename) {  /* binary file? */
-    lf.f = freopen(filename, "rb", lf.f);  /* reopen in binary mode */
+    lf.f = freopen(path, "rb", lf.f);  /* reopen in binary mode */
     if (lf.f == NULL) return errfile(L, "reopen", fnameindex);
     /* skip eventual `#!...' */
    while ((c = getc(lf.f)) != EOF && c != LUA_SIGNATURE[0]) ;

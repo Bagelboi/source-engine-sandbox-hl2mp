@@ -79,6 +79,9 @@ def build(bld):
 
 	source += game["sources"] + ['../../public/tier0/memoverride.cpp']
 	includes += game["includes"]
+	if bld.env.GAMES == 'hl2sb':
+		# common/ has Lua 5.1.1 headers of its own, ours have to be found first
+		includes = ['../../lua-5.1.5/src', '../../lua-5.1.5/etc'] + includes
 	defines = game["defines"]
 
 	defines.remove('PROTECTED_THINGS_ENABLE')

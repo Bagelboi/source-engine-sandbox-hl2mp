@@ -113,6 +113,15 @@ LUA_API lua_State *(lua_newthread) (lua_State *L);
 
 LUA_API lua_CFunction (lua_atpanic) (lua_State *L, lua_CFunction panicf);
 
+/*
+** HL2SB: a state with a file filter is sandboxed, for good: it refuses binary
+** chunks by every route, and luaL_loadfile and `require' only open files the
+** filter accepts. The filter writes the path to open into `resolved'.
+*/
+typedef int (*lua_FileFilter) (const char *filename, char *resolved, size_t size);
+LUA_API void (lua_setfilefilter) (lua_State *L, lua_FileFilter filter);
+LUA_API lua_FileFilter (lua_getfilefilter) (lua_State *L);
+
 
 /*
 ** basic stack manipulation

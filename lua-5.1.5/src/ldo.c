@@ -495,6 +495,11 @@ static void f_parser (lua_State *L, void *ud) {
   struct SParser *p = cast(struct SParser *, ud);
   int c = luaZ_lookahead(p->z);
   luaC_checkGC(L);
+  /* HL2SB: every load goes through here, so this one test covers them all */
+  if (c == LUA_SIGNATURE[0] && G(L)->filefilter != NULL) {
+    luaO_pushfstring(L, "%s: binary chunks are not allowed", p->name);
+    luaD_throw(L, LUA_ERRSYNTAX);
+  }
   tf = ((c == LUA_SIGNATURE[0]) ? luaU_undump : luaY_parser)(L, p->z,
                                                              &p->buff, p->name);
   cl = luaF_newLclosure(L, tf->nups, hvalue(gt(L)));

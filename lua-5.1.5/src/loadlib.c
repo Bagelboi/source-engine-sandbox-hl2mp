@@ -329,8 +329,15 @@ static int ll_loadlib (lua_State *L) {
 */
 
 
-static int readable (const char *filename) {
-  FILE *f = fopen(filename, "r");  /* try to open file */
+static int readable (lua_State *L, const char *filename) {
+  FILE *f;
+  char resolved[1024];
+  lua_FileFilter filter = lua_getfilefilter(L);  /* HL2SB */
+  if (filter != NULL) {
+    if (!filter(filename, resolved, sizeof(resolved))) return 0;
+    filename = resolved;
+  }
+  f = fopen(filename, "r");  /* try to open file */
   if (f == NULL) return 0;  /* open failed */
   fclose(f);
   return 1;
@@ -361,7 +368,7 @@ static const char *findfile (lua_State *L, const char *name,
     const char *filename;
     filename = luaL_gsub(L, lua_tostring(L, -1), LUA_PATH_MARK, name);
     lua_remove(L, -2);  /* remove path template */
-    if (readable(filename))  /* does file exist and is readable? */
+    if (readable(L, filename))  /* does file exist and is readable? */
       return filename;  /* return that file name */
     lua_pushfstring(L, "\n\tno file " LUA_QS, filename);
     lua_remove(L, -2);  /* remove file name */

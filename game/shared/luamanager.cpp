@@ -20,6 +20,9 @@
 #endif // HL2SB_LUA_FULL
 #include "luamanager.h"
 #include "luasrclib.h"
+#ifdef CLIENT_DLL
+#include "luasandbox.h"
+#endif
 #ifdef HL2SB_LUA_FULL
 #include "luacachefile.h"
 #include "lconvar.h"
@@ -45,7 +48,8 @@ static void luasrc_openbit (lua_State *L) {
 
 #ifdef CLIENT_DLL
 // A server can supply the Lua a client runs, so the client states get no os or
-// io library and no way to load native code.
+// io library, no way to load native code or bytecode, and can only read scripts
+// below lua/ and gamemodes/ in the game directory.
 static void luasrc_openlibs_client (lua_State *L) {
   static const luaL_Reg libs[] = {
     {"", luaopen_base},
@@ -75,6 +79,39 @@ static void luasrc_openlibs_client (lua_State *L) {
   lua_pushnil(L);
   lua_rawseti(L, -2, 3);
   lua_pop(L, 2);
+
+  // The rest of the debug library can rewrite metatables, the registry and the
+  // stacks of C functions, which defeats the type checks in the bindings.
+  static const char *unsafeDebug[] = {
+    "debug", "getfenv", "gethook", "getlocal", "getmetatable", "getregistry",
+    "getupvalue", "setfenv", "sethook", "setlocal", "setmetatable", "setupvalue"
+  };
+  lua_getglobal(L, LUA_DBLIBNAME);
+  for (int i = 0; i < (int)ARRAYSIZE( unsafeDebug ); i++) {
+    lua_pushnil(L);
+    lua_setfield(L, -2, unsafeDebug[i]);
+  }
+  lua_pop(L, 1);
+
+  luasrc_SetSandboxRoot(engine->GetGameDirectory());
+  lua_setfilefilter(L, luasrc_SandboxFilter);
+}
+
+// Scripts reach metatables through _R. Give client states a copy of those
+// instead of the registry, so the entries the bindings type check against
+// cannot be swapped. Call after all the libraries are open.
+static void luasrc_copyregistry (lua_State *L) {
+  lua_newtable(L);
+  lua_pushnil(L);
+  while (lua_next(L, LUA_REGISTRYINDEX) != 0) {
+    if (lua_type(L, -2) == LUA_TSTRING && lua_tostring(L, -2)[0] != '_' && lua_istable(L, -1)) {
+      lua_pushvalue(L, -2);
+      lua_pushvalue(L, -2);
+      lua_rawset(L, -5);
+    }
+    lua_pop(L, 1);
+  }
+  lua_setglobal(L, "_R");
 }
 #endif // CLIENT_DLL
 
@@ -146,7 +183,8 @@ static int luasrc_type (lua_State *L) {
 
 static int luasrc_include (lua_State *L) {
   lua_Debug ar1;
-  lua_getstack(L, 1, &ar1);
+  if (!lua_getstack(L, 1, &ar1))
+    return luaL_error(L, "include must be called from a script");
   lua_getinfo(L, "f", &ar1);
   lua_Debug ar2;
   lua_getinfo(L, ">S", &ar2);
@@ -170,9 +208,11 @@ static const luaL_Reg base_funcs[] = {
 
 
 static void base_open (lua_State *L) {
+#ifndef CLIENT_DLL
   /* set global _R */
   lua_pushvalue(L, LUA_REGISTRYINDEX);
   lua_setglobal(L, "_R");
+#endif
   /* open lib into global table */
   luaL_register(L, "_G", base_funcs);
   lua_pop(L, 1);
@@ -218,6 +258,11 @@ void luasrc_setmodulepaths(lua_State *L) {
 
 #endif // !CLIENT_DLL
 
+#ifdef CLIENT_DLL
+  lua_pushstring(L, "");
+  lua_setfield(L, -2, "path");
+#endif // CLIENT_DLL
+
   //Andrew; set package.path.
   lua_getfield(L, -1, "path");
   //MAX_PATH + package.path:len();
@@ -255,6 +300,8 @@ void luasrc_init_gameui (void) {
   luaopen_surface(LGameUI);
   luaopen_vgui(LGameUI);
 #endif // HL2SB_LUA_FULL
+
+  luasrc_copyregistry(LGameUI);
 }
 
 void luasrc_shutdown_gameui (void) {
@@ -289,6 +336,9 @@ void luasrc_init (void) {
   luasrc_setmodulepaths(L);
 
   luasrc_openlibs(L);
+#ifdef CLIENT_DLL
+  luasrc_copyregistry(L);
+#endif
 
   Msg( "Lua initialized (" LUA_VERSION ")\n" );
 }
@@ -819,7 +869,7 @@ static int DoFileCompletion( const char *partial, char commands[ COMMAND_COMPLET
 
 		char fullpath[ 512 ] = { 0 };
 		char filename[ 256 ] = { 0 };
-		Q_snprintf( filename, sizeof( filename ), LUA_ROOT "lua\\%s", args.ArgS() );
+		Q_snprintf( filename, sizeof( filename ), LUA_ROOT "\\%s", args.ArgS() );
 		Q_strlower( filename );
 		Q_FixSlashes( filename );
 		if ( filesystem->FileExists( filename, "MOD" ) )
