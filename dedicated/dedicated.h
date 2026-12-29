@@ -75,4 +75,12 @@ public:
 
 
 
+// On Windows this is a function in a DLL. GCC runs the global constructors at
+// the start of any function called main, here a second time.
+#ifdef _WIN32
+#define DEDICATED_MAIN DedicatedServerMain
+#else
+#define DEDICATED_MAIN main
+#endif
+
 #endif // DEDICATED_H

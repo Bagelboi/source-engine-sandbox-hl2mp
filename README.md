@@ -28,7 +28,7 @@ Multiplayer works on a local network, without Steam: see [Playing with friends](
 - [MSYS2](https://www.msys2.org) with the UCRT64 toolchain. In an MSYS2 shell:
 
   ```bash
-  pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libjpeg-turbo mingw-w64-ucrt-x86_64-libpng
+  pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libjpeg-turbo mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-opus
   ```
 
 - Python 3 and Git
@@ -60,7 +60,7 @@ The engine and the sandbox are configured separately. In Git Bash, from the repo
 export PATH=/c/msys64/ucrt64/bin:$PATH
 
 # the engine and Half-Life 2: Deathmatch
-python waf configure -T release --build-games=hl2mp \
+python waf configure -T release --build-games=hl2mp --enable-opus \
   --check-c-compiler=gcc --check-cxx-compiler=g++ \
   -o ../build-hl2mp --prefix=../install-hl2mp
 python waf install
@@ -74,7 +74,18 @@ python waf build --targets=client,server
 unset WAFLOCK
 ```
 
-The first build of everything takes a while (about 40 minutes on the machine it was made on).
+The first build of everything takes a while (about 40 minutes on the machine it was made on). `--enable-opus` builds the voice chat codec (`vaudio_opus.dll`).
+
+Optional, a dedicated server (a server without a game window). It uses the sandbox's own `server.dll` from above:
+
+```bash
+export WAFLOCK=.lock-waf_dedicated
+python waf configure -T release -d --build-games=hl2sb \
+  --check-c-compiler=gcc --check-cxx-compiler=g++ \
+  -o ../build-dedicated --prefix=../install-dedicated
+python waf install
+unset WAFLOCK
+```
 
 ## Setting up the game folder
 
@@ -84,7 +95,8 @@ Use a new folder, so that your Steam installation stays untouched. The scripts e
 2. Copy the contents of `install-hl2mp` over it: `hl2_launcher.exe`, `bin` and `hl2mp\bin`. Do not copy Steam's own `bin` folder. The `.dll.a` files are not needed.
 3. Copy the `content` folder of hl2sb-src-ai into it and rename it to `hl2sb`. Delete the DLLs in `hl2sb\bin`.
 4. Copy `client.dll` and `server.dll` from `build-hl2sb\game\client` and `build-hl2sb\game\server` to `hl2sb\bin`.
-5. Install this repository's sandbox scripts:
+5. For the dedicated server, copy `dedicated_launcher.exe` and the `bin_dedicated` folder from `install-dedicated`.
+6. Install this repository's sandbox scripts:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\hl2sb\install_content.ps1
@@ -100,6 +112,7 @@ The result:
 hl2mp-mingw\
   hl2_launcher.exe
   bin\          engine DLLs from this repository
+  bin_dedicated\  optional, the dedicated server's engine DLLs
   platform\     from Steam
   hl2\          from Steam
   hl2mp\        from Steam, with bin\ from this repository
@@ -132,8 +145,13 @@ If Q does nothing, type `bind q +buildmenu` in the console.
 - Change the map with `changelevel <map>`. `map <map>` disconnects the others.
 - The game uses UDP port 27015. The host's firewall must let it in, and over the internet the router must forward it, or everyone can use a virtual LAN. Set `sv_password` if others could reach it.
 - Friends can move and change each other's things. Undo only takes back your own. **Clean up all** and **Remove everything** are for the host.
-- The server list has not been checked, so join by address. Voice chat does not work.
+- The server list has not been checked, so join by address.
+- Hold **K** to talk. Everyone in the game hears it.
 - To join from a second copy on the same PC, start it with `-multirun` and use the PC's network address. `127.0.0.1` only works after `net_usesocketsforloopback 1` in both.
+
+### Dedicated server
+
+`dedicated_server.cmd` in the game folder starts a server without a game window, on `sb_field` for 8 players. Players join it like any other game. Commands are typed in its window: `changelevel <map>`, `status`, `kick <name>`, `hl2sb_removeeverything`, `quit`. Add options after the file name, for example `dedicated_server.cmd +map sb_wasteland +sv_password secret`. Nobody is the host there, so **Clean up all** and **Remove everything** in the menu are off for players.
 
 ## Modding
 

@@ -89,7 +89,7 @@ bool CTextConsoleWin32::Init()
 
 	Attrib = FOREGROUND_GREEN | FOREGROUND_INTENSITY | BACKGROUND_INTENSITY ;
 
-	SetWindowPos( GetConsoleHwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW );
+	SetWindowPos( GetConsoleHwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE );
 
 	memset( m_szConsoleText, 0, sizeof( m_szConsoleText ) );
 	m_nConsoleTextLen	= 0;

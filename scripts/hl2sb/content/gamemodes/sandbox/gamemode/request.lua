@@ -56,13 +56,20 @@ SB.AddAction( "undo", function( ply ) return SB.Undo( ply ) end )
 SB.AddAction( "removeall", function( ply ) return SB.Cleanup( ply ) end )
 -- everyone's: the player hosting the game only
 SB.AddAction( "cleanup", function( ply )
-  if ( ply:entindex() ~= 1 ) then return false, "only the host can clean up everything" end
+  if ( not SB.IsHost( ply ) ) then return false, "only the host can clean up everything" end
   return SB.Cleanup()
 end )
 -- and what no record lists: NPCs, corpses, props, dropped weapons, gibs, decals.
 -- Players, what they carry and the map's own things stay.
 SB.AddAction( "removeeverything", function( ply )
-  if ( ply:entindex() ~= 1 ) then return false, "only the host can remove everything" end
+  if ( not SB.IsHost( ply ) ) then return false, "only the host can remove everything" end
   SB.Cleanup()
   return true, sbox.RemoveClutter() .. " more removed"
 end )
+
+-- the same from the console of a dedicated server, which has no menu
+concommand.Create( "hl2sb_removeeverything", function( ply )
+  if ( IsValid( ply ) and not SB.IsHost( ply ) ) then return end
+  SB.Cleanup()
+  print( sbox.RemoveClutter() .. " more removed" )
+end, "Remove everything the players made, corpses and debris (host or server console)" )

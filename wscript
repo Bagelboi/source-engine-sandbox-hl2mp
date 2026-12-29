@@ -192,6 +192,9 @@ def define_platform(conf):
 	if conf.options.DEDICATED:
 		conf.options.SDL = False
 		conf.define('DEDICATED', 1)
+		if conf.env.DEST_OS == 'win32':
+			# its engine.dll is not the game's: a folder beside bin, for one game folder with both
+			conf.define('ENGINE_BIN_DIR', 'bin_dedicated')
 
 	if conf.options.TESTS:
 		conf.define('UNITTESTS', 1)
@@ -449,6 +452,7 @@ def check_deps(conf):
 			conf.check(lib=i, uselib_store=i.upper())
 		if conf.options.OPUS:
 			conf.check(lib='opus', uselib_store='OPUS')
+			conf.env.STLIB_OPUS, conf.env.LIB_OPUS = conf.env.LIB_OPUS, []
 	elif conf.env.DEST_OS == 'win32':
 		conf.check(lib='libz', uselib_store='ZLIB', define_name='USE_ZLIB')
 		# conf.check(lib='nvtc', uselib_store='NVTC')
@@ -506,7 +510,9 @@ def configure(conf):
 
 	if conf.env.DEST_OS == 'win32':
 		projects['game'] += ['utils/bzip2']
-		projects['dedicated'] += ['utils/bzip2']
+		projects['dedicated'] += ['utils/bzip2', 'inputsystem', 'vgui2/src', 'vgui2/vgui_surfacelib']
+		if conf.options.GAMES == 'hl2sb':
+			projects['dedicated'].remove('game/server') # it runs the game's own server.dll
 	if conf.options.OPUS or conf.env.DEST_OS == 'android':
 		projects['game'] += ['engine/voice_codecs/opus']
 
@@ -665,6 +671,8 @@ def configure(conf):
 	# indicate if we are packaging for Linux/BSD
 	if conf.env.DEST_OS != 'android':
 		conf.env.LIBDIR = conf.env.PREFIX+'/bin/'
+		if conf.options.DEDICATED:
+			conf.env.LIBDIR = conf.env.PREFIX+'/bin_dedicated/'
 		conf.env.TESTDIR = conf.env.PREFIX+'/tests/'
 		conf.env.BINDIR = conf.env.PREFIX
 	else:
@@ -692,7 +700,9 @@ def build(bld):
 
 	if bld.env.DEST_OS == 'win32':
 		projects['game'] += ['utils/bzip2']
-		projects['dedicated'] += ['utils/bzip2']
+		projects['dedicated'] += ['utils/bzip2', 'inputsystem', 'vgui2/src', 'vgui2/vgui_surfacelib']
+		if bld.env.GAMES == 'hl2sb':
+			projects['dedicated'].remove('game/server') # it runs the game's own server.dll
 
 	if bld.env.OPUS or bld.env.DEST_OS == 'android':
 		projects['game'] += ['engine/voice_codecs/opus']

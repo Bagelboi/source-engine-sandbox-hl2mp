@@ -267,6 +267,11 @@ HMODULE Sys_LoadLibrary( const char *pLibraryName, Sys_Flags flags )
 }
 static bool s_bRunningWithDebugModules = false;
 
+// the folder the DLLs are in: a dedicated server has its own (see wscript)
+#ifndef ENGINE_BIN_DIR
+#define ENGINE_BIN_DIR "bin"
+#endif
+
 #ifdef POSIX
 
 #ifdef ANDROID
@@ -373,7 +378,7 @@ CSysModule *Sys_LoadModule( const char *pModuleName, Sys_Flags flags /* = SYS_NO
 			return reinterpret_cast<CSysModule *>(hDLL);
 		}
 #else
-		Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s", szCwd, pModuleName );
+		Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/" ENGINE_BIN_DIR "/%s", szCwd, pModuleName );
 #endif
 		Msg("LoadLibrary: pModule: %s, path: %s\n", pModuleName, szAbsoluteModuleName);
 

@@ -26,6 +26,11 @@
 
 static long		hDLLThirdParty	= 0L;
 
+// the folder the DLLs are in: a dedicated server has its own (see wscript)
+#ifndef ENGINE_BIN_DIR
+#define ENGINE_BIN_DIR "bin"
+#endif
+
 //-----------------------------------------------------------------------------
 // Modules...
 //-----------------------------------------------------------------------------
@@ -256,13 +261,9 @@ const char *UTIL_GetExecutableDir( )
 
 	// Return the bin directory as the executable dir if it's not in there
 	// because that's really where we're running from...
-	int exeLen = strlen(exedir);
-	if ( 	exedir[exeLen-4] != CORRECT_PATH_SEPARATOR || 
-		exedir[exeLen-3] != 'b' || 
-		exedir[exeLen-2] != 'i' || 
-		exedir[exeLen-1] != 'n' )
+	if ( Q_stricmp( V_UnqualifiedFileName( exedir ), ENGINE_BIN_DIR ) != 0 )
 	{
-		Q_strncat( exedir, "\\bin", sizeof( exedir ), COPY_ALL_CHARACTERS );
+		Q_strncat( exedir, "\\" ENGINE_BIN_DIR, sizeof( exedir ), COPY_ALL_CHARACTERS );
 		Q_FixSlashes( exedir );
 	}
 

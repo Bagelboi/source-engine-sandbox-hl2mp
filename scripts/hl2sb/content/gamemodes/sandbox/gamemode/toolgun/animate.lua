@@ -10,7 +10,7 @@ local LAYERS = 16
 -- someone else's things are the host's alone to change
 local function mayChange( ply, ent )
   local r = SB.RecordOf( ent )
-  return not r or r.owner == SB.Owner( ply ) or ply:entindex() == 1
+  return not r or r.owner == SB.Owner( ply ) or SB.IsHost( ply )
 end
 
 -- returns the animated entity, or nil and why not

@@ -26,6 +26,11 @@
 #endif
 #include "basetypes.h"
 
+// the folder the DLLs are in: a dedicated server has its own (see wscript)
+#ifndef ENGINE_BIN_DIR
+#define ENGINE_BIN_DIR "bin"
+#endif
+
 #ifdef _WIN32
 typedef int (*DedicatedMain_t)( HINSTANCE hInstance, HINSTANCE hPrevInstance, 
 							  LPSTR lpCmdLine, int nCmdShow );
@@ -90,12 +95,12 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 #ifdef _DEBUG
 	int len =
 #endif
-	_snprintf( szBuffer, sizeof( szBuffer ) - 1, "PATH=%s\\bin\\;%s", pRootDir, pPath );
+	_snprintf( szBuffer, sizeof( szBuffer ) - 1, "PATH=%s\\" ENGINE_BIN_DIR "\\;%s", pRootDir, pPath );
 	szBuffer[ ARRAYSIZE(szBuffer) - 1 ] = 0;
 	assert( len < 4096 );
 	_putenv( szBuffer );
 
-	HINSTANCE launcher = LoadLibrary("bin\\dedicated.dll"); // STEAM OK ... filesystem not mounted yet
+	HINSTANCE launcher = LoadLibrary( ENGINE_BIN_DIR "\\dedicated.dll" ); // STEAM OK ... filesystem not mounted yet
 	if (!launcher)
 	{
 		char *pszError;

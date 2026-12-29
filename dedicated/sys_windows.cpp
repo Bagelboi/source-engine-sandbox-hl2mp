@@ -236,7 +236,8 @@ void CSys::WriteStatusText( char *szText )
 //-----------------------------------------------------------------------------
 bool CSys::CreateConsoleWindow( void )
 {
-	if ( !AllocConsole () )
+	// GCC links the launcher as a console program: it has a console already
+	if ( !AllocConsole () && GetLastError() != ERROR_ACCESS_DENIED )
 	{
 		return false;
 	}
@@ -328,7 +329,7 @@ void NET_Shutdown( void )
 //			nCmdShow - 
 // Output : int PASCAL
 //-----------------------------------------------------------------------------
-int main(int argc, char **argv); // in sys_ded.cpp
+int DEDICATED_MAIN(int argc, char **argv); // in sys_ded.cpp
 static char *GetBaseDir( const char *pszBuffer )
 {
 	static char	basedir[ MAX_PATH ];
@@ -388,12 +389,14 @@ extern "C" __declspec(dllexport) int DedicatedMain( HINSTANCE hInstance, HINSTAN
 		// using C++ exceptions. We do not want to do that so we can build with C++ exceptions
 		// completely disabled, and just suppress this warning.
 		// warning C4535: calling _set_se_translator() requires /EHa
+#ifdef _MSC_VER
 		#pragma warning( suppress : 4535 )
 		_set_se_translator( MiniDumpFunction );
+#endif
 
 		try  // this try block allows the SE translator to work
 		{
-			iret = main(argc,(char **)argv);
+			iret = DEDICATED_MAIN(argc,(char **)argv);
 		}
 		catch( ... )
 		{
@@ -402,7 +405,7 @@ extern "C" __declspec(dllexport) int DedicatedMain( HINSTANCE hInstance, HINSTAN
 	}
 	else
 	{
-		iret = main(argc,(char **)argv);
+		iret = DEDICATED_MAIN(argc,(char **)argv);
 	}
 
 	GlobalFree( argv );

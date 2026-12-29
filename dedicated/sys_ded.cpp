@@ -468,7 +468,7 @@ bool CDedicatedSteamApplication::Create( )
 // Main entry point for dedicated server, shared between win32 and linux
 //
 //-----------------------------------------------------------------------------
-int main(int argc, char **argv)
+int DEDICATED_MAIN(int argc, char **argv)
 {
 #if !defined( POSIX ) && !defined( PLATFORM_64BITS )
 	_asm

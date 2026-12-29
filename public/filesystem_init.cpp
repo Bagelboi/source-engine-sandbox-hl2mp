@@ -36,6 +36,11 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
 
+// the folder the DLLs are in: a dedicated server has its own (see wscript)
+#ifndef ENGINE_BIN_DIR
+#define ENGINE_BIN_DIR "bin"
+#endif
+
 #if !defined( _X360 )
 #define GAMEINFO_FILENAME			"gameinfo.txt"
 #else
@@ -344,12 +349,12 @@ bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
 
 	Q_FixSlashes( exedir );
 
-	const char* libDir = "bin";
+	const char* libDir = ENGINE_BIN_DIR;
 
 	// Return the bin directory as the executable dir if it's not in there
 	// because that's really where we're running from...
 	char ext[MAX_PATH];
-	Q_StrRight( exedir, 4, ext, sizeof( ext ) );
+	Q_StrRight( exedir, Q_strlen( libDir ) + 1, ext, sizeof( ext ) );
 	if ( ext[0] != CORRECT_PATH_SEPARATOR || Q_stricmp( ext+1, libDir ) != 0 )
 	{
 		Q_strncat( exedir, CORRECT_PATH_SEPARATOR_S, exeDirLen, COPY_ALL_CHARACTERS );
