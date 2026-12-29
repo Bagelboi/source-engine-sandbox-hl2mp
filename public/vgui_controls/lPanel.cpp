@@ -57,19 +57,26 @@ CLuaPanel::~CLuaPanel()
 	ScriptPanels().FindAndRemove( this );
 }
 
+// Deleted right away: on quit no frame runs before the UI is torn down, so a
+// panel only marked for deletion would still be there. Never called from a panel
+// method.
 void luasrc_releasepanels (lua_State *L) {
   CUtlVector< CLuaPanel * > &panels = ScriptPanels();
-  for (int i = panels.Count() - 1; i >= 0; i--) {
+  for (;;) {
+    // deleting a panel deletes its children, so look again every time
+    int i = panels.Count() - 1;
+    while (i >= 0 && !SameState(panels[i]->m_lua_State, L))
+      i--;
+    if (i < 0)
+      return;
     CLuaPanel *pScript = panels[i];
-    if (!SameState(pScript->m_lua_State, L))
-      continue;
     pScript->m_lua_State = NULL;
     pScript->m_nTableReference = LUA_NOREF;
     Panel *pPanel = pScript->m_pLuaPanel;
     pPanel->SetVisible(false);
     pPanel->SetMouseInputEnabled(false);
     pPanel->SetKeyBoardInputEnabled(false);
-    pPanel->MarkForDeletion();
+    ipanel()->DeletePanel(pPanel->GetVPanel());
   }
 }
 
@@ -275,6 +282,7 @@ static int Panel___tostring (lua_State *L) {
 }
 
 
+// leaves the metatable on the stack
 void luasrc_newpanelclass (lua_State *L, const char *name, const luaL_Reg *funcs, const char *base) {
   luaL_newmetatable(L, name);
   luaL_register(L, NULL, funcs);
@@ -309,7 +317,7 @@ void luasrc_newpanelclass (lua_State *L, const char *name, const luaL_Reg *funcs
   lua_pushvalue(L, -2);
   lua_pushboolean(L, 1);
   lua_rawset(L, -3);
-  lua_pop(L, 2);
+  lua_pop(L, 1);
 }
 
 
@@ -476,6 +484,7 @@ static const luaL_Reg Panel_funcs[] = {
 */
 LUALIB_API int luaopen_Panel (lua_State *L) {
   luasrc_newpanelclass(L, "Panel", Panelmeta, NULL);
+  lua_pop(L, 1);
   luaL_register(L, "_G", Panel_funcs);
   lua_pop(L, 1);
   // INVALID_PANEL, because NULL has already been assigned as an entity

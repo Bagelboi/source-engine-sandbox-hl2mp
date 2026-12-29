@@ -1029,6 +1029,11 @@ void CBaseCombatWeapon::SetActivity( Activity act, float duration )
 
 	//Adrian: Oh man again...
 #if !defined( CLIENT_DLL ) && (defined( HL2MP ) || defined( PORTAL ))
+#ifdef HL2SB
+	// NPCs fire from the animation events of the world model, so their weapons
+	// stay on it
+	if ( !GetOwner() || !GetOwner()->IsNPC() )
+#endif
 	SetModel( GetViewModel() );
 #endif
 
