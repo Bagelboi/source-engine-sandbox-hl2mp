@@ -302,6 +302,46 @@ try {
 			$from = Get-LineCount
 			Send-Game 'lua_dofile tests/save.lua'
 			$null = Expect-Log "$phase.server_save_finished" "@@DONE\|$phase\|server\|save$" $from 30
+
+			# footsteps, the animation tool, the physgun on an NPC, remove everything
+			function Invoke-Suite([string]$side, [string]$suite) {
+				$from = Get-LineCount
+				$command = if ($side -eq 'client') { 'lua_dofile_cl' } else { 'lua_dofile' }
+				Send-Game "$command tests/$suite.lua"
+				$null = Expect-Log "$phase.$($suite)_finished" "@@DONE\|$phase\|$side\|$suite`$" $from 30
+			}
+			Invoke-Suite server features
+			Invoke-Suite server features_aim
+			Start-Sleep -Seconds 2
+			Send-Game '+attack'
+			Start-Sleep -Seconds 1
+			Invoke-Suite server features_held
+			Start-Sleep -Seconds 2
+			Invoke-Suite server features_lifted
+			Send-Game '-attack'
+			Start-Sleep -Seconds 4
+			Invoke-Suite server features_after
+			Start-Sleep -Seconds 1
+			Invoke-Suite server features_removed
+			Start-Sleep -Seconds 2
+			Invoke-Suite client features_client
+			Start-Sleep -Seconds 2
+			Invoke-Suite client features_client_after
+			Invoke-Suite server features_again
+			Start-Sleep -Seconds 2
+			Send-Game '+attack'
+			Start-Sleep -Seconds 1
+			Invoke-Suite server features_gone
+			Send-Game '-attack'
+			Invoke-Suite server features_death_aim
+			Start-Sleep -Seconds 2
+			Send-Game '+attack'
+			Start-Sleep -Seconds 1
+			Invoke-Suite server features_death_held
+			Send-Game 'kill'
+			Start-Sleep -Seconds 1
+			Send-Game '-attack'
+			Invoke-Suite server features_death
 		}
 
 		# scripted entities and weapons; the objects stay for the map change
