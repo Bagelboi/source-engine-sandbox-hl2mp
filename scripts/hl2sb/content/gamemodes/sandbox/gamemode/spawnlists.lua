@@ -319,6 +319,9 @@ local function ids( list )
 end
 local function model( cat ) return choice( "model", "Model", ids( SBLists[ cat ] ) ) end
 
+add { id = "animate", name = "Animation",
+  help = { "Right: animate a thing.  Left: list its animations again" },
+  reload = "Reload: stop its animations", settings = {} }
 add { id = "thruster", name = "Thruster", help = { "Left: put a thruster on a thing. Push: away from you" },
   reload = "Reload: take thrusters off",
   settings = { model( "thruster" ), num( "force", "Force", 900, 100, 6000, 100 ) },
@@ -354,6 +357,3 @@ do
   local tool = SBFind( SBLists.tools, "npc" )
   tool.settings = { choice( "npc", "NPC", ids ), choice( "weapon", "Weapon", SBLists.npcweapons ) }
 end
-add { id = "animate", name = "Animation",
-  help = { "Right: animate a thing.  Left: list its animations again" },
-  reload = "Reload: stop its animations", settings = {} }
