@@ -454,12 +454,19 @@ the `sandbox` gamemode runs.
 `balloon`, `hoverball`, `dynamite`, `light`, `colors`, `tools`. `SBFind( list, id )` finds an entry.
 Scripted weapons and entities appear in the menu by themselves.
 
+`SBGModLists` (`spawnlists_gmod.lua`, generated) holds Garry's Mod's prop categories; the menu shows
+only the models that are installed. Any installed model can be spawned without being in a list, by
+an id: `SBModelId( path, skin, bodygroups )` makes it (`"m0123abcd"`, optionally `.s1` and `.B010`),
+`SBParseModelId( id )` takes it apart into key, skin and body groups.
+
 ### Server functions
 
 | Function | Does |
 |---|---|
 | `SB.SpawnObject( ply, cat, id, pos, ang, opts )` | create a list entry; returns record, or nil and the reason |
 | `SB.SpawnAtAim( ply, cat, id, weapon )` | the same where the player looks |
+| `SB.ModelEntry( id )` | what a model id spawns as: a table with `model`, `kind` (`prop`, `ragdoll` or `effect`), `class`; or nil and the reason |
+| `SB.Animate( ply, ent )` | replace a thing by an upright animated figure without physics; returns it, or nil and the reason |
 | `SB.EyeTrace( ply, distance )` | trace from the eyes, or nil |
 | `SB.Link( ply, kind, a, b, wa, wb, axis, params, opts )` | constraint; `a`/`b` nil means the world, `wa`/`wb` world points |
 | `SB.Unlink`, `SB.ReloadUnlink( ply, tr, kinds )` | remove constraints |
@@ -467,6 +474,15 @@ Scripted weapons and entities appear in the menu by themselves.
 | `SB.Add`, `SB.Remove`, `SB.Undo`, `SB.Cleanup`, `SB.CheckLimit`, `SB.NewGroup` | records, undo and limits (`sbox_max<kind>s`) |
 | `SB.Save`, `SB.Load`, `SB.Snapshot`, `SB.Restore` | saved contraptions |
 | `SB.AddAction( name, fn, limited )` | handle a request from the client's menu |
+
+A model without collision data gets a box of its bounds as its body (class `sb_boxprop`, which becomes
+a `prop_physics`). If it is flat or huge it becomes an effect (`sb_effect`): no collision, moved only by the
+physics gun, which takes it by its origin (a green halo while that gun is out).
+
+Limits per player are server console variables: `sbox_maxprops` 500, `sbox_maxragdolls` 32,
+`sbox_maxeffects` 100, `sbox_maxnpcs` 24, `sbox_maxsents` 50, `sbox_maxconstraints` 200,
+`sbox_maxanims` 16, and one for each kind of tool part. Near 1700 entities on the map nothing more
+is spawned, whatever the limits say: the engine stops at 2048.
 
 Create things through `SB.SpawnObject` and `SB.Link`, so that undo, cleanup, limits and saves
 know about them.
@@ -492,6 +508,57 @@ engine.RequestSandbox( "heal", "25" )   -- 1 to 8 arguments, up to 32 of A-Z a-z
 ```
 
 Never trust `args`. Requests are rate limited.
+
+Actions that exist: `spawn <category> <id> [weapon]` (category `prop`, `ragdoll`, `npc`, `sent`, or
+`model` with a model id), `give <weapon>`, `undo`, `removeall` (own things), `cleanup` and
+`removeeverything` (host only; the second also takes corpses, gibs and dropped items), `save <name>`,
+`load <name>`, `tool <id>`, `set ...`, `power ...`, `anim <entindex> <layer> <sequence>` (-1 empties the
+layer), `animstop <entindex>`.
+
+### The `sbox` library
+
+C++ helpers of the sandbox. They exist in every gamemode of `hl2sb`.
+
+| Function | Side | Does |
+|---|---|---|
+| `sbox.Models()` | both | sorted list of the paths of all installed models |
+| `sbox.ModelKey( path )`, `sbox.FindModel( key )` | both | path to key and back (nil if not installed) |
+| `sbox.ModelInfo( path )` | server | precaches it; `{ solids, ragdoll, mins, maxs }`, or nil and the reason |
+| `sbox.InitBoxPhysics( ent, mins, maxs, mass )` | server | gives an `sb_boxprop` its body; true if it worked |
+| `sbox.SetBodygroups( ent, "B010" )` | server | one digit for each body group |
+| `sbox.FindEffect( ply )` | server | the effect the player aims at, or nil |
+| `sbox.CanAnimate( ent )` | server | true, or false and the reason |
+| `sbox.Animate( ent, yaw )` | server | replaces it by an animated figure and returns that, or nil and the reason. Prefer `SB.Animate` |
+| `sbox.SetLayer( ent, layer, sequence )` | server | plays a looping sequence number; layer 0 is the base, 1 to 15 lie over it, sequence -1 empties |
+| `sbox.GetLayer( ent, layer )`, `sbox.GetLayerCycle( ent, layer )` | server | what plays there (-1 for nothing), how far it is |
+| `sbox.StopAll( ent )`, `sbox.SequenceCount( ent )`, `sbox.IsAnimated( ent )` | server | |
+| `sbox.ShowAnimations( ply, ent )` | server | opens the list of animations for that player |
+| `sbox.StepSound( ply, surface )` | server | plays the footstep of that surface, returns the sound |
+| `sbox.IsMapEntity( ent )`, `sbox.RemoveClutter()` | server | whether the map made it; remove corpses, gibs and dropped items, returns how many |
+| `sbox.IconState( model )` | client | asks for a model's picture: `"waiting"`, `"ready"` or `"failed"` |
+| `sbox.DrawModelIcon( model, x, y, size )` | client | draws it; only in a panel's `Paint` |
+| `sbox.Sequences( entindex )` | client | model name and `{ { name =, gesture = }, ... }`; nothing while the client does not have it |
+| `sbox.AnimTarget()` | client | entindex, serial number and layers of the figure whose list was opened |
+| `sbox.EffectHalos()` | client | `{ { x =, y =, distance = }, ... }`, screen positions of the effects |
+| `sbox.SearchBox( panel, x, y, w, h )`, `HideSearchBox()`, `SearchText()`, `SetSearchText( text )` | client | the menu's one text field; `SearchText` returns the text and whether it is being typed in |
+| `sbox.Clock()` | client | seconds, to time drawing code |
+
+```lua
+-- server: stand up what the player looks at and let it walk and wave
+local function dance( ply )
+  local tr = SB.EyeTrace( ply )
+  local target = tr and SB.Target( tr )
+  if ( not target or not target.ent ) then return end
+  local ent, why = SB.Animate( ply, target.ent )
+  if ( not ent ) then print( why ) return end
+  sbox.SetLayer( ent, 0, ent:LookupSequence( "walk_all" ) )
+  local wave = ent:LookupSequence( "g_wave" )
+  if ( wave >= 0 ) then sbox.SetLayer( ent, 1, wave ) end
+end
+```
+
+An animated figure is a new entity: do not keep using the old one. Figures are not saved.
+Undo removes the figure and does not bring the original back.
 
 ### Adding a tool
 
@@ -532,6 +599,7 @@ Never trust `args`. Requests are rate limited.
 | General net messages | client to server: `engine.RequestSandbox`. Server to client: `UTIL.ClientPrint`, or engine state that is sent anyway (model, colour, health, `m_iClip2` of a weapon) |
 | Networked Lua variables | the same |
 | Sending Lua files to players | every player needs the same files |
+| Text fields in panels | only `sbox.SearchBox`; a `TextEntry` inside a script panel crashes when clicked |
 | Hot reload | `lua_dofile` for a quick try, map reload for the real thing |
 | Files on the client | the server's `filesystem` |
 

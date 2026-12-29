@@ -10,9 +10,12 @@ It is a hobby project for learning and private play. It is not affiliated with o
 
 ## What the sandbox has
 
-- A spawn menu (hold **Q**) with props, ragdolls, NPCs, weapons, scripted entities, saves and tools.
-- A physics gun and a tool gun. Tools: weld, axis, ball socket, rope, elastic, no-collide, remover, colour, freeze/weight, NPC spawner, thruster, wheel, button, balloon, hoverball, dynamite, light, trail, duplicator.
-- Undo, clean up, and saving and loading of what you built.
+- A spawn menu (hold **Q**) with props, ragdolls, NPCs, weapons, scripted entities, saves and tools, with a picture of each model.
+- Garry's Mod's prop categories, showing what you have installed, and **All models**: every installed model by folder, with a search box. Counter-Strike: Source and Garry's Mod props appear when their files are there.
+- Models without physics get a box body, or become effects: scenery that only the physics gun can move (green halo).
+- A physics gun, which also carries NPCs, and a tool gun. Tools: weld, axis, ball socket, rope, elastic, no-collide, remover, colour, freeze/weight, NPC spawner, thruster, wheel, button, balloon, hoverball, dynamite, light, trail, duplicator, animation.
+- The animation tool: right-click a ragdoll or NPC to stand it up, then play its animations from a list, on up to 16 layers at once.
+- Undo, clean up, **Remove everything** (corpses and debris too), and saving and loading of what you built.
 - Lua 5.1 on the server, the client and in the main menu, with scripted weapons, entities, gamemodes and addons. Client Lua is sandboxed: no `os`, `io` or native libraries.
 
 Multiplayer has not been tested.
@@ -36,7 +39,7 @@ Multiplayer has not been tested.
 |---|---|---|
 | HL2: Deathmatch (legacy beta) files | Your own copy of *Half-Life 2: Deathmatch* on Steam. Its folder holds both `hl2` and `hl2mp`. | Required |
 | HL2: Sandbox content (maps `sb_field` and `sb_wasteland`, base Lua, materials) | The `content` folder of [hl2sb-src-ai](https://github.com/Bagelboi/hl2sb-src-ai) | Required for the sandbox |
-| Garry's Mod 9 files, in a folder named `gmod9` | Your own copy | Optional: better tool models and footstep sounds |
+| Garry's Mod 9 files, in a folder named `gmod9` | Your own copy | Optional: tool models, footstep sounds and more props (its Counter-Strike props too, if the pack has them) |
 
 Steam is only needed to download Half-Life 2: Deathmatch, not to play this build. Garry's Mod 9 packs often also contain Counter-Strike files and mods by other people. All of these assets belong to their owners: do not commit them here or pass them on without permission.
 
@@ -87,6 +90,10 @@ Use a new folder, so that your Steam installation stays untouched. The scripts e
    powershell -ExecutionPolicy Bypass -File scripts\hl2sb\install_content.ps1
    ```
 
+   If there is a `gmod9` folder, this also installs its tool models and sounds, and links its props into `hl2sb\mounted`. Nothing in `gmod9` is changed. Run it again if you add `gmod9` later.
+
+   > **Careful:** `hl2sb\mounted` holds links to the real `gmod9` files. Remove them with `scripts\hl2sb\install_gmod9_content.ps1 -Remove` before deleting the `hl2sb` folder: some programs follow links and would delete the originals.
+
 The result:
 
 ```
@@ -110,6 +117,8 @@ Then type `map sb_field` in the console. Use `-game hl2mp` for plain Deathmatch.
 
 - Close the welcome message with **OK**, then hold **Q** for the spawn menu.
 - With the tool gun, choose a tool in the **Tools** tab, then use left click, right click and reload.
+- Look at a surface near you before you spawn something; it appears where you aim.
+- Limits per player are console variables, for example `sbox_maxprops` (500) and `sbox_maxragdolls` (32).
 - Useful commands: `undo`, `hl2sb_save <name>`, `hl2sb_load <name>`.
 
 If Q does nothing, type `bind q +buildmenu` in the console.
@@ -121,7 +130,7 @@ If Q does nothing, type `bind q +buildmenu` in the console.
 | Path | What it is |
 |---|---|
 | `scripts/hl2sb/content/` | The sandbox gamemode in Lua. Edit it here, then run `install_content.ps1`. |
-| `scripts/hl2sb/content/gamemodes/sandbox/gamemode/spawnlists.lua` | What the spawn menu offers |
+| `scripts/hl2sb/content/gamemodes/sandbox/gamemode/spawnlists.lua` | What the spawn menu offers. `spawnlists_gmod.lua` beside it has Garry's Mod's prop lists. |
 | `scripts/hl2sb/content/gamemodes/sandbox/gamemode/toolgun/` | One file for each tool |
 | `scripts/hl2sb/examples/` | An example weapon and an example entity |
 | `hl2sb\addons\<name>\lua\` (game folder) | Addons |
@@ -134,7 +143,7 @@ If Q does nothing, type `bind q +buildmenu` in the console.
 - [Source Engine: Community Edition](https://github.com/SourceEngine-CommunityEdition/source): the code this fork is based on
 - Team Sandbox, Planimeter and contributors: Half-Life 2: Sandbox
 - Adnan Zafar: ARGG, the rotation code of the physics gun
-- Facepunch and Garry Newman: Garry's Mod, whose public Lua code the tools and menu draw on
+- Facepunch and Garry Newman: Garry's Mod, whose public Lua code and prop lists the tools and menu draw on
 - PUC-Rio: Lua
 
 ## Legal notice
