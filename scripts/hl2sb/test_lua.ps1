@@ -255,8 +255,8 @@ try {
 			Send-Game '-buildmenu'
 		}
 
-		# the sandbox spawn menu and tools, once is enough
-		if ($phase -eq 'map1') {
+		# the sandbox spawn menu and tools, once is enough, on the open map
+		if ($phase -eq 'map2') {
 			$from = Get-LineCount
 			Send-Game 'lua_dofile tests/sandbox.lua'
 			$null = Expect-Log "$phase.server_sandbox_finished" "@@DONE\|$phase\|server\|sandbox$" $from 30
@@ -270,6 +270,21 @@ try {
 			$null = Expect-Log "$phase.client_sandbox_after_finished" "@@DONE\|$phase\|client\|sandbox_client_after$" $from 30
 			Send-Game 'lua_dofile tests/sandbox_after.lua'
 			$null = Expect-Log "$phase.server_sandbox_after_finished" "@@DONE\|$phase\|server\|sandbox_after$" $from 30
+
+			# the tool gun: things are set up, left to move, then looked at
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/tools.lua'
+			$null = Expect-Log "$phase.server_tools_finished" "@@DONE\|$phase\|server\|tools$" $from 30
+			Start-Sleep -Seconds 1
+			Send-Game '+attack'
+			Start-Sleep -Milliseconds 300
+			Send-Game '-attack'
+			Start-Sleep -Seconds 3
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/tools_after.lua'
+			Send-Game 'lua_dofile_cl tests/tools_client.lua'
+			$null = Expect-Log "$phase.server_tools_after_finished" "@@DONE\|$phase\|server\|tools_after$" $from 30
+			$null = Expect-Log "$phase.client_tools_finished" "@@DONE\|$phase\|client\|tools_client$" $from 30
 		}
 
 		# scripted entities and weapons; the objects stay for the map change

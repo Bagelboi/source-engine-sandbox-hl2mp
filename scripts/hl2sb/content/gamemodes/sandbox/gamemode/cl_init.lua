@@ -12,6 +12,7 @@ include( "shared.lua" )
 include( "in_main.lua" )
 include( "spawnlists.lua" )
 include( "scripted_controls/buildmenu.lua" )
+include( "cl_toolhud.lua" )
 
 local bor = bit.bor
 local FONTFLAG_ANTIALIAS = _E.FONTFLAG.ANTIALIAS

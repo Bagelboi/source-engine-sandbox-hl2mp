@@ -13,11 +13,11 @@ local ScreenWidth = UTIL.ScreenWidth
 local ScreenHeight = UTIL.ScreenHeight
 
 -- what is selected in the menu, kept while the menu is closed
-SBMenu = SBMenu or { tab = "prop", page = 1, npcweapon = "default" }
+SBMenu = SBMenu or { tab = "prop", page = 1, npcweapon = "default", tool = "weld", settings = {} }
 
 local TABS = {
   { id = "prop", name = "Props" }, { id = "ragdoll", name = "Ragdolls" }, { id = "npc", name = "NPCs" },
-  { id = "weapon", name = "Weapons" }, { id = "sent", name = "Entities" },
+  { id = "weapon", name = "Weapons" }, { id = "sent", name = "Entities" }, { id = "tools", name = "Tools" },
 }
 SBMenu.tabs = TABS
 
@@ -131,6 +131,69 @@ local function cycle( list, value )
   return list[ 1 ]
 end
 SBMenu.Cycle = cycle
+
+-- the Tools tab: the tools on the left, the chosen one's settings beside them
+local function format( v )
+  return ( tostring( v ):gsub( "weapon_", "" ) )
+end
+
+local function value( tool, s )
+  local t = SBMenu.settings[ tool ]
+  local v = t and t[ s.key ]
+  if ( v == nil ) then v = s.def end
+  return v
+end
+
+local function set( tool, s, v )
+  SBMenu.settings[ tool ] = SBMenu.settings[ tool ] or {}
+  SBMenu.settings[ tool ][ s.key ] = v
+  Send( "set", tool, s.key, tostring( v ) )
+end
+
+-- the server forgets its choices with the map: send them again
+function SBMenu.SelectTool( id )
+  SBMenu.tool = id
+  Send( "tool", id )
+  for key, v in pairs( SBMenu.settings[ id ] or {} ) do Send( "set", id, key, tostring( v ) ) end
+end
+
+local function toolsTab( menu )
+  local n = #SBLists.tools
+  local columns = n > ROWS and 2 or 1
+  for i, t in ipairs( SBLists.tools ) do
+    local col, row = math.floor( ( i - 1 ) / ROWS ), ( i - 1 ) % ROWS
+    menu:Button( t.name, 8 + col * 104, 80 + row * 32, 104, 32, function() SBMenu.SelectTool( t.id ) end,
+                 SBMenu.tool == t.id )
+  end
+  local tool = SBFind( SBLists.tools, SBMenu.tool )
+  local x, y = 8 + columns * 104 + 8, 80
+  local width = 502 - x
+  for _, s in ipairs( tool.settings ) do
+    local v = value( tool.id, s )
+    local shown = v
+    if ( s.kind == "bool" ) then shown = v == "1" and "yes" or "no" end
+    local function step( by )
+      if ( s.kind == "num" ) then
+        set( tool.id, s, math.min( math.max( v + by * s.step, s.min ), s.max ) )
+      elseif ( s.kind == "bool" ) then
+        set( tool.id, s, v == "1" and "0" or "1" )
+      else
+        local i = 1
+        for k, c in ipairs( s.values ) do
+          if ( c == v ) then i = k end
+        end
+        set( tool.id, s, s.values[ ( i - 1 + by ) % #s.values + 1 ] )
+      end
+    end
+    menu:Button( s.name .. ": " .. format( shown ), x, y, width - 80, 32, function() step( 1 ) end )
+    menu:Button( "-", x + width - 80, y, 40, 32, function() step( -1 ) end )
+    menu:Button( "+", x + width - 40, y, 40, 32, function() step( 1 ) end )
+    y = y + 32
+  end
+  menu:Button( "Take the tool gun", x, y + 8, width, 32, function() Send( "give", "weapon_toolgun" ) end )
+  return x, y + 48, width
+end
+TABS[ #TABS ].draw = toolsTab
 
 function CBuildMenu:Update()
   self.used = 0

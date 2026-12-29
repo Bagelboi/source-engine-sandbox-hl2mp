@@ -9,6 +9,8 @@ include( "spawnlists.lua" )
 include( "undo.lua" )
 include( "request.lua" )
 include( "spawn.lua" )
+include( "constraints.lua" )
+include( "toolgun.lua" )
 
 local tSpawnPointClassnames = {
   "info_player_deathmatch",
@@ -27,6 +29,7 @@ end
 
 function GM:GiveDefaultItems( pPlayer )
   pPlayer:GiveNamedItem( "weapon_physgun" )
+  pPlayer:GiveNamedItem( "weapon_toolgun" )
   self.BaseClass.GiveDefaultItems( self, pPlayer )
 end
 

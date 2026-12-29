@@ -30,9 +30,17 @@ function SB.Owner( ply )
   return IsValid( ply ) and ply:entindex() or 0
 end
 
+-- entities the clients never see (constraints and such) have index 0 like the
+-- world, which UTIL.Remove refuses: they take the Kill input
 local function remove( ent )
-  if ( IsValid( ent ) and not ent:IsPlayer() ) then UTIL.Remove( ent ) end
+  if ( not IsValid( ent ) or ent:IsPlayer() ) then return end
+  if ( ent:entindex() ~= 0 ) then
+    UTIL.Remove( ent )
+  elseif ( ent:GetClassname() ~= "worldspawn" ) then
+    ent:AcceptInput( "Kill", NULL, NULL, 0 )
+  end
 end
+SB.Kill = remove
 
 local function dead( r )
   if ( r.t == "obj" ) then return not IsValid( r.ent ) end

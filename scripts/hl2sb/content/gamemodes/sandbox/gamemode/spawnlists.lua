@@ -134,3 +134,45 @@ function SBScripted( kind )
   table.sort( out, function( a, b ) return a.id < b.id end )
   return out
 end
+
+-- The tool gun's tools, in menu order. help: what to do at stage 0, 1 ... (the
+-- number of things picked). settings: kind "num" (min, max, step), "bool" or
+-- "choice" (values). The server clamps and checks every value against this.
+-- Help texts follow gmod's tool stools (Facepunch/garrysmod, commit 48bccb3,
+-- gamemodes/sandbox/entities/weapons/gmod_tool/stools).
+local function num( key, name, def, min, max, step )
+  return { key = key, name = name, kind = "num", def = def, min = min, max = max, step = step }
+end
+local function bool( key, name, def )
+  return { key = key, name = name, kind = "bool", def = def and "1" or "0" }
+end
+local function choice( key, name, values, def )
+  return { key = key, name = name, kind = "choice", values = values, def = def or values[ 1 ] }
+end
+SBSettingTypes = { num = num, bool = bool, choice = choice }
+
+SBLists.tools = {
+  { id = "weld", name = "Weld",
+    help = { "Left: pick a thing to weld", "Left: pick what to weld it to (or the world)" },
+    reload = "Reload: remove welds",
+    settings = { num( "forcelimit", "Break force", 0, 0, 100000, 1000 ), bool( "nocollide", "No collide", false ) } },
+  { id = "axis", name = "Axis",
+    help = { "Left: click the face to turn about", "Left: pick what to hinge it to (or the world)" },
+    reload = "Reload: remove hinges",
+    settings = { num( "friction", "Friction", 0, 0, 5000, 50 ), bool( "nocollide", "No collide", true ) } },
+  { id = "nocollide", name = "No-collide",
+    help = { "Left: pick the first thing", "Left: pick the second thing" },
+    reload = "Reload: make it collide again", settings = {} },
+  { id = "remover", name = "Remover",
+    help = { "Left: remove a thing.  Right: remove only what joins it" }, settings = {} },
+  { id = "npc", name = "NPC spawner",
+    help = { "Left: spawn the chosen NPC" },
+    settings = {} },
+}
+
+do
+  local ids = {}
+  for i, v in ipairs( SBLists.npc ) do ids[ i ] = v.id end
+  local tool = SBFind( SBLists.tools, "npc" )
+  tool.settings = { choice( "npc", "NPC", ids ), choice( "weapon", "Weapon", SBLists.npcweapons ) }
+end
