@@ -45,6 +45,9 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+// The server's copy is in sb_sandbox.cpp, see there.
+static ConVar sb_gmod9_toolgun( "sb_gmod9_toolgun", "1", FCVAR_REPLICATED, "The server has GMod 9's tool gun" );
+
 #define SB_ICON_SIZE	128
 #define SB_ICON_FOLDER	"sb_icons"
 

@@ -85,6 +85,7 @@ CHL2MPScriptedWeapon::CHL2MPScriptedWeapon( void )
 	m_pLuaWeaponInfo = static_cast< CHL2MPSWeaponInfo * >( CreateWeaponInfo() );
 	m_nActivities = 0;
 	m_bScriptLoaded = false;
+	m_bNoScript = false;
 #ifndef CLIENT_DLL
 	m_iScriptedClassname.GetForModify()[0] = '\0';
 #else
@@ -155,7 +156,18 @@ void CHL2MPScriptedWeapon::InitScriptedWeapon( void )
 	info->iMaxClip1 = info->iMaxClip2 = WEAPON_NOCLIP;
 
 	if ( !luasrc_initentitytable( L, this, "weapon", className ) )
+	{
+#ifdef CLIENT_DLL
+		// A server's weapon without its script here has no models, and predicting
+		// it crashes the game: leave, and say why.
+		m_bNoScript = true;
+		Warning( "\nLeft the server: your game does not have the script of its weapon \"%s\".\n"
+				 "There is no download. Copy the lua, gamemodes and addons folders of hl2sb "
+				 "from the player who hosts.\n\n", className );
+		engine->ClientCmd_Unrestricted( "disconnect\nshowconsole\n" );
+#endif
 		return;
+	}
 
 	int top = lua_gettop( L );
 	lua_pushentitytable( L, this, true );
@@ -314,6 +326,9 @@ bool CHL2MPScriptedWeapon::Reload( void )
 
 bool CHL2MPScriptedWeapon::Deploy( void )
 {
+	if ( m_bNoScript )
+		return true;
+
 	LUA_PREDICTION_SCOPE();
 	BEGIN_LUA_CALL_WEAPON_METHOD( "Deploy" );
 	END_LUA_CALL_WEAPON_METHOD( 0, 1 );
@@ -347,6 +362,9 @@ bool CHL2MPScriptedWeapon::Holster( CBaseCombatWeapon *pSwitchingTo )
 
 void CHL2MPScriptedWeapon::ItemPostFrame( void )
 {
+	if ( m_bNoScript )
+		return;
+
 	LUA_PREDICTION_SCOPE();
 	BEGIN_LUA_CALL_WEAPON_METHOD( "ItemPostFrame" );
 	END_LUA_CALL_WEAPON_METHOD( 0, 1 );
@@ -358,6 +376,9 @@ void CHL2MPScriptedWeapon::ItemPostFrame( void )
 
 void CHL2MPScriptedWeapon::ItemBusyFrame( void )
 {
+	if ( m_bNoScript )
+		return;
+
 	LUA_PREDICTION_SCOPE();
 	BEGIN_LUA_CALL_WEAPON_METHOD( "ItemBusyFrame" );
 	END_LUA_CALL_WEAPON_METHOD( 0, 1 );

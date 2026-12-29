@@ -27,6 +27,11 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+// Set by the tool gun's script (weapon_toolgun/shared.lua). Declared here and
+// not by the script: a player who joins gets the server's value while
+// connecting, before any script has run.
+static ConVar sb_gmod9_toolgun( "sb_gmod9_toolgun", "1", FCVAR_REPLICATED, "The server has GMod 9's tool gun" );
+
 //-----------------------------------------------------------------------------
 // What the map itself brought: it is never removed or taken over
 //-----------------------------------------------------------------------------

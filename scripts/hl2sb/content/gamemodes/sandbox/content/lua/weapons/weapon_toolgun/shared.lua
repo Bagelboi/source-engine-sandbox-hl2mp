@@ -6,9 +6,8 @@ SWEP.printname       = "Tool Gun"
 -- Garry's Mod 9's tool gun when its files are installed
 -- (scripts/hl2sb/install_gmod9_assets.ps1), else the .357. Only the server can
 -- look for the files, and the client has to name the same models (naming one the
--- server did not precache stops the game), so the server says in a ConVar. A
--- client that joins another computer's game does not see it and takes the new
--- ones.
+-- server did not precache stops the game), so the server says in a replicated
+-- ConVar made by the game DLLs.
 local installed = ConVar( "sb_gmod9_toolgun", "1", 0, "The server has GMod 9's tool gun" )
 if ( filesystem ) then
   local there = filesystem.FileExists( "models/weapons/v_toolgun.mdl", "GAME" )

@@ -20,6 +20,10 @@ void CServerGameClients::GetPlayerLimits( int& minplayers, int& maxplayers, int 
 {
 	minplayers = defaultMaxPlayers = 2; 
 	maxplayers = 16;
+#ifdef HL2SB
+	// "map" from the console hosts for friends without typing "maxplayers" first
+	defaultMaxPlayers = 8;
+#endif
 }
 
 // -------------------------------------------------------------------------------------------- //

@@ -1854,6 +1854,14 @@ void CGameServer::SendClientMessages ( bool bSendSnapshots )
 {
 	VPROF_BUDGET( "SendClientMessages", VPROF_BUDGETGROUP_OTHER_NETWORKING );
 	
+#ifndef SWDS
+	// The host left a listen server: the game ends at the next frame and its
+	// player is already gone. A snapshot for those still connected would stop on
+	// that player (GetEntServerClass failed for ent 1) before the game could end.
+	if ( !IsDedicated() && !cl.IsConnected() )
+		bSendSnapshots = false;
+#endif
+
 	// build individual updates
 	int receivingClientCount = 0;
 	CGameClient*	pReceivingClients[ABSOLUTE_PLAYER_LIMIT];

@@ -66,6 +66,7 @@ private:
 	acttable_t		m_acttable[ LUA_MAX_WEAPON_ACTIVITIES ];
 	int				m_nActivities;
 	bool			m_bScriptLoaded;
+	bool			m_bNoScript;	// client: the server's script is not here
 
 #ifdef CLIENT_DLL
 	char m_iScriptedClassname[ MAX_WEAPON_STRING ];

@@ -26,8 +26,11 @@ end
 
 local MAX_EDICTS = 1700   -- of 2048; the engine stops the game when they run out
 
+-- The user id, not the entity index: whoever joins next takes the index of a
+-- player who left, and would get that player's things to undo. What a leaver
+-- made stays on the map and belongs to nobody.
 function SB.Owner( ply )
-  return IsValid( ply ) and ply:entindex() or 0
+  return IsValid( ply ) and ply:GetUserID() or 0
 end
 
 -- entities the clients never see (constraints and such) have index 0 like the

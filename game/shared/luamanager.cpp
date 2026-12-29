@@ -995,7 +995,13 @@ void luasrc_loadgame (void) {
   luasrc_LoadGamemode( LUA_BASE_GAMEMODE );
   const char *name = gamemode.GetString();
   if (Q_stricmp( name, LUA_BASE_GAMEMODE ) && !luasrc_LoadGamemode( name ))
+  {
+#ifdef CLIENT_DLL
+    Warning( "You do not have the server's gamemode \"%s\": there is no download, "
+             "copy gamemodes and lua from the player who hosts.\n", name );
+#endif
     name = LUA_BASE_GAMEMODE;
+  }
   luasrc_SetGamemode( name );
 }
 
