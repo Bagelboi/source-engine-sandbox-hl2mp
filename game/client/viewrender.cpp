@@ -77,6 +77,11 @@
 // Projective textures
 #include "C_Env_Projected_Texture.h"
 
+#ifdef HL2SB
+// sb_text3d_client.cpp
+void SB_DrawWorld3D2D();
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -5370,6 +5375,9 @@ void CBaseWorldView::DrawExecute( float waterHeight, view_id_t viewID, float wat
 #endif
 		DrawTranslucentRenderables( false, false );
 		DrawNoZBufferTranslucentRenderables();
+#ifdef HL2SB
+		SB_DrawWorld3D2D();
+#endif
 	}
 	else
 	{

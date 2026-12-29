@@ -30,9 +30,8 @@ Placeholders in `<angle brackets>` are yours to replace. Paths are relative to t
    | `util.TraceLine{...}` | `UTIL.TraceLine(start, endpos, mask, ignore, group, tr)` fills `tr` |
    | `tr.Entity`, `tr.HitPos`, `tr.HitNormal` | `tr.m_pEnt`, `tr.endpos`, `tr.normal` |
    | `math.random` for shared code | `random.RandomFloat`, `random.RandomInt`, `UTIL.SharedRandom*` |
-   | `vgui.Create("DFrame")` | `vgui.Frame(parent, name)`, `vgui.Button(...)` |
-   | `surface.DrawRect(x, y, w, h)` | `surface.DrawFilledRect(x0, y0, x1, y1)` (corners, not size) |
    | `net`, `timer`, `file`, `umsg`, `AddCSLuaFile`, `NWVars` | do not exist, see part 10 |
+   | `RunConsoleCommand` (client) | does not exist: call Lua functions directly |
 
 2. Server and client are separate Lua states and share no variables, even in a local game.
 3. The client state can only *read* entities (faces are the one exception, see "Faces and lip sync").
@@ -185,6 +184,7 @@ Meaning of the last column:
 | `PlayerThink` | server | player: Player | - |
 | `PlayerTraceAttack` | both | player: Player, info: CTakeDamageInfo, dir: Vector, trace: CGameTrace | `false` blocks the default |
 | `PlayerUse` | both | player: Player | - |
+| `PostDrawTranslucentRenderables` | client | 0: bool, 0: bool | - |
 | `Precache` | both | - | - |
 | `RemoveLevelDesignerPlacedObject` | server | entity: Entity | `false` blocks the default |
 | `RestartGame` | server | - | - |
@@ -419,7 +419,7 @@ hook.add( "HudViewportPaint", "my_hud", function()
 end )
 ```
 
-Panels (client):
+For windows use the Derma library below. These are the raw panels underneath it:
 
 ```lua
 local PANEL = {}
@@ -446,6 +446,197 @@ panel:MakePopup()
 - Panel functions a script can define: `Init`, `Paint`, `PaintBackground`, `PerformLayout`,
   `OnThink`, `OnCommand`, `OnMousePressed`, `OnMouseWheeled`, `ApplySchemeSettings`.
 - `vgui.register` fails when a file is run twice in one map. Guard with `if ( not vgui.MyPanel )`.
+
+### Windows: the Derma library (client)
+
+`vgui.Create`, `vgui.Register` and the common Derma controls of Garry's Mod are there for
+every gamemode's client scripts (`lua/includes/modules/derma/`). Create windows from a console
+command, a hook or a key, not at file level.
+
+```lua
+require( "concommand" )
+local frame
+concommand.Create( "my_window", function()
+  if IsValid( frame ) then frame:Remove() end
+  frame = vgui.Create( "DFrame" )
+  frame:SetTitle( "Notes" )
+  frame:SetSize( 400, 300 )
+  frame:Center()
+  frame:SetSizable( true )
+  frame:MakePopup()                      -- mouse and keyboard; without it nothing can be clicked
+
+  local button = vgui.Create( "DButton", frame )
+  button:Dock( BOTTOM )
+  button:SetText( "Count" )
+
+  local text = vgui.Create( "DTextEntry", frame )
+  text:Dock( FILL )
+  text:SetMultiline( true )
+  text:SetPlaceholderText( "Type here" )
+
+  function button:DoClick()
+    Derma_Message( #text:GetValue() .. " bytes", "Count" )
+  end
+end, "Open the notes window", 0 )
+```
+
+The keyboard goes to the window while it is open and back to the game when it is removed or
+hidden. `frame:Close()` removes it (`SetDeleteOnClose( false )` hides instead). A complete
+program is `scripts/hl2sb/examples/lua/game/client/texteditor.lua` (console: `texteditor`).
+
+**Every panel:** `SetPos`, `SetSize`, `SetWide`, `SetTall`, `GetPos`, `GetSize`, `Center`,
+`SetVisible`, `Remove`, `IsValid`, `Clear`, `Add(class)`, `GetChildren`, `GetParent`, `SetParent`,
+`Dock(FILL|LEFT|RIGHT|TOP|BOTTOM)`, `DockMargin(l,t,r,b)`, `DockPadding(l,t,r,b)`,
+`InvalidateLayout(now)`, `SizeToChildren(w,h)`, `SetEnabled`, `SetMouseInputEnabled`,
+`SetKeyboardInputEnabled`, `RequestFocus`, `MoveToFront`, `SetBackgroundColor`, `CursorPos`,
+`IsHovered`, `MouseCapture(bool)`, `SetCursor("hand"|"ibeam"|"arrow"|"sizenwse"|...)`.
+Override: `Init`, `Paint(w,h)`, `PerformLayout(w,h)`, `Think`, `OnRemove`, `OnMousePressed(code)`,
+`OnMouseReleased(code)`, `OnCursorEntered`, `OnCursorExited`, `OnCursorMoved(x,y)`,
+`OnMouseWheeled(delta)` (return true when handled). Replacing `Paint` keeps a label's text.
+
+| Control | Methods | Callbacks |
+|---|---|---|
+| `DFrame` | `SetTitle`, `MakePopup`, `Close`, `SetDraggable`, `SetSizable`, `ShowCloseButton`, `SetDeleteOnClose`, `SetMinWidth`, `SetMinHeight` | `OnClose` |
+| `DPanel` | `SetPaintBackground`, `SetBackgroundColor` | |
+| `DLabel` | `SetText`, `SetFont`, `SetTextColor`, `SetDark`, `SetBright`, `SetWrap`, `SetAutoStretchVertical`, `SetContentAlignment(1-9)`, `SetTextInset`, `SizeToContents` | |
+| `DButton` | as DLabel, `SetEnabled`, `SetSelected` | `DoClick`, `DoRightClick`, `DoDoubleClick` |
+| `DTextEntry` | `GetValue`/`GetText`, `SetValue`/`SetText`, `SetMultiline`, `SetEditable`, `SetNumeric`, `SetTextHidden`, `SetPlaceholderText`, `SetFont`, `SetTextColor`, `SetBackgroundColor`, `SetSelectionColors(text,back)`, `SetMaximumCharCount`, `SetLineWrap`, `SetTabInsert(spaces)`, `SetUpdateOnType`, `SetVerticalScrollbarEnabled`, `InsertText`, `GetCaretPos`, `SetCaretPos`, `GetCaretLineColumn`, `GetSelection`, `SetSelection(from,to)`, `GetSelectedText`, `SelectAllText`, `SelectNone`, `Undo`, `GotoTextStart`, `GotoTextEnd`, `GetNumLines`, `GetTextLength`, `RequestFocus`, `HasFocus` | `OnChange`, `OnValueChange(text)`, `OnEnter`, `OnGetFocus`, `OnLoseFocus`, `OnKeyCodeTyped(key)` (true swallows), `AllowInput(char)` (true blocks) |
+| `RichText` (a log to read) | `AppendText`, `SetText`, `InsertColorChange(r,g,b,a)`, `GotoTextEnd`, `GetText`, `SetFont` | |
+| `DScrollPanel` | `AddItem`, `vgui.Create(class, scroll)` or `scroll:Add`, `GetCanvas`, `GetVBar`, `ScrollToChild`, `Clear` | |
+| `DCheckBox`, `DCheckBoxLabel` | `SetChecked`, `GetChecked`, `SetValue`, `SetText`, `SizeToContents` | `OnChange(bool)` |
+| `DComboBox` | `AddChoice(text,data,select)`, `ChooseOptionID`, `GetSelected`, `SetValue`, `Clear` | `OnSelect(index,text,data)` |
+| `DermaMenu()` | `AddOption(text,func)`, `AddSpacer`, `AddSubMenu(text)`, `Open(x,y)`; option: `SetIsCheckable`, `SetChecked`, `SetEnabled` | option `OnChecked(bool)` |
+| `DMenuBar` | `AddMenu(name)` returns a DMenu | |
+| `DListView` | `AddColumn(name)`, `AddLine(...)`, `GetLines`, `RemoveLine`, `Clear`, `GetSelected`, `GetSelectedLine`, `SortByColumn`, `SetMultiSelect`; line: `GetColumnText(i)` | `OnRowSelected(id,line)`, `DoDoubleClick(id,line)`, `OnRowRightClick(id,line)` |
+| `DPropertySheet` | `AddSheet(name,panel)`, `SetActiveTab`, `SwitchToName` | `OnActiveTabChanged` |
+| `DNumSlider` | `SetText`, `SetMin`, `SetMax`, `SetDecimals`, `SetValue`, `GetValue` | `OnValueChanged(number)` |
+| `DSlider` | `SetSlideX`, `GetSlideX` (0 to 1) | `OnValueChanged` |
+| `DImage` | `SetImage(material below materials/, no PNG)`, `SetImageColor`, `SetKeepAspect` | |
+| `DProgress` | `SetFraction(0-1)` | |
+| `DCategoryList`, `DCollapsibleCategory` | `list:Add(name)` gives a category; `category:Add(text)` a button; `SetContents`, `SetExpanded` | `OnToggle` |
+| `DTree` | `AddNode(text)`, `node:AddNode`, `node:SetExpanded`, `GetSelectedItem` | `OnNodeSelected(node)`, `node.DoClick` |
+
+Dialogs: `Derma_Message(text,title,button)`, `Derma_Query(text,title,b1,f1,b2,f2,...)` (4 pairs),
+`Derma_StringRequest(title,text,default,onEnter(text),onCancel)`.
+
+Own classes: `vgui.Register("MyPanel", PANEL, "DPanel")`, then `vgui.Create("MyPanel", parent)`.
+Fonts: `surface.CreateFont("MyFont", { font = "Arial", size = 18, weight = 700 })`, then
+`label:SetFont("MyFont")`. Ready made: `DermaDefault`, `DermaDefaultBold`, `DermaLarge`, `DermaMono`.
+Drawing: `draw.SimpleText(text,font,x,y,color,TEXT_ALIGN_CENTER,TEXT_ALIGN_CENTER)`, `draw.DrawText`,
+`draw.RoundedBox(radius,x,y,w,h,color)`, `surface.SetDrawColor`, `surface.DrawRect(x,y,w,h)`,
+`ScrW()`, `ScrH()`.
+
+Different from Garry's Mod or missing: no tooltips, icons, animations, `DHTML`, model panels,
+colour mixer, `SetConVar`/`SetConsoleCommand` on controls, drag and drop, or PNG images. Text
+positions count characters from 0. `OnChange` also follows `InsertText` and `Undo` but not
+`SetText`. Unwrapped lines scroll sideways only with the caret (no horizontal bar). Scripts
+cannot read or write the clipboard; the player's own Ctrl+C/V/X and right click menu work.
+
+### HTTP (server and client)
+
+```lua
+http.Fetch( "https://example.com/", function( body, size, headers, code )
+  print( code .. ": " .. size .. " bytes" )
+end, function( reason ) print( "failed: " .. reason ) end )
+
+http.Post( "https://example.com/score", { name = "me", score = "10" }, function( body ) end )
+
+HTTP{ url = "https://example.com/api", method = "PUT", type = "application/json",
+      body = util.TableToJSON( { a = 1 } ), headers = { ["X-Key"] = "value" }, timeout = 20,
+      success = function( code, body, headers ) local data = util.JSONToTable( body ) end,
+      failed = function( reason ) end }          -- HTTP returns false, reason if not queued
+```
+
+The game does not wait: callbacks run on a later frame. A request still running when the map
+changes or the game quits is dropped without a callback. An answer with any status code, also
+404, is a success. Limits: `http`/`https` only, **public addresses only** (not this computer or
+the local network, also after a redirect; 5 redirects), answers up to 16 MB, sent bodies 4 MB,
+timeout 60 s (at most 300), 6 requests at a time and 64 waiting. No proxy, cookies or Windows
+logon. `Host`, `Content-Length`, `Connection` and the like cannot be set. The person at the
+computer can set `sb_http 0` (off) or, for developing against a local server,
+`sb_http_allow_local 1`; scripts cannot. On a dedicated server that is asleep because nobody is
+on it (`sv_hibernate_when_empty`), answers wait until someone joins.
+
+`util.JSONToTable(text)` returns nil for bad JSON (64 levels at most); `null` entries are left
+out. `util.TableToJSON(table, pretty)`.
+
+### Text in the world
+
+A text every player sees, also players who join later (server):
+
+```lua
+local ent = text3d.Create{
+  pos = Vector( 0, 0, 64 ), text = "Shop\nopen", color = Color( 255, 220, 0, 255 ),
+  size = 10,                      -- height of one line in units
+  font = "title",                 -- "default", "bold", "mono", "title"
+  facing = "billboard",           -- "billboard", "upright" (turns around the vertical axis only), "fixed"
+  angle = QAngle( 0, 90, 0 ),     -- for "fixed": the way the front faces
+  doublesided = true, distance = 2048, owner = ply }   -- owner: undo and clean up remove it
+ent:SetText( "Closed" )
+ent:SetFacing( "fixed", QAngle( 0, 0, 0 ), false )   -- mode, angle, relative to the parent
+ent:Follow( npc, Vector( 0, 0, 82 ) )                -- parent with an offset; Follow(nil) lets go
+UTIL.Remove( ent )
+```
+
+`QAngle(0,0,0)` in "fixed" mode: the text stands upright, its front faces +X, and someone at +X
+looking back reads it left to right. Yaw turns it, pitch tips it, roll rolls it. With
+`relative = true` the angle is measured from the parent, so the text turns with it. With
+`doublesided` the back shows the text readable (not mirrored); without it the back is empty. The
+text is centred and stands on its position. Also `SetColor`, `SetSize`, `SetFont`,
+`SetDoubleSided`, `SetMaxDistance`. At most 64 texts and 511 bytes each. They are not saved
+with sandbox saves.
+
+Drawing your own (client), as in Garry's Mod:
+
+```lua
+hook.add( "PostDrawTranslucentRenderables", "my_sign", function()
+  local pos = Vector( 0, 0, 80 )
+  cam.Start3D2D( pos, cam.AngleToViewer( pos, false ), 0.25 )   -- or a fixed QAngle
+    draw.RoundedBox( 8, -100, -40, 200, 40, Color( 0, 0, 0, 200 ) )
+    draw.SimpleText( "Hello", "DermaLarge", 0, -20, Color( 255, 255, 255, 255 ), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER )
+  cam.End3D2D()
+end )
+```
+
+One pixel is `scale` units, x runs along the angle's forward and y along its right.
+`cam.AngleToViewer(pos, upright)` turns it to the player; `cam.TextAngle(QAngle)` is the
+upright angle with a front facing that way, as in `text3d`. `cam.EyePos()`. `cam.Start3D2D` only
+works in this hook. Walls hide the drawing. Draw for the front: from behind, text may not show
+(`cam` has no double-sided mode; `text3d` does). World drawings are lit by the scene's
+post-processing, so they look dimmer than the same colours on the HUD.
+
+### Downloaded audio
+
+```lua
+-- client
+sound.PlayURL( "https://example.com/bell.ogg", "3d noplay", function( channel, errorId, errorName )
+  if not channel then print( errorName ) return end
+  channel:SetPos( _R.CBasePlayer.GetLocalPlayer():GetAbsOrigin() )
+  channel:SetVolume( 0.5 )
+  channel:Play()
+end )
+
+-- server: everyone, or players = ply / { ply1, ply2 }
+local id = sbaudio.Play{ url = "https://example.com/bell.wav", entity = npc, volume = 0.8, delay = 2 }
+sbaudio.Play{ url = url, pos = Vector( 0, 0, 64 ) }
+sbaudio.Stop( id )                 -- nil stops all
+```
+
+WAV (8 or 16 bit PCM) and OGG Vorbis, one or two channels; no MP3. The header decides what a
+file is. Flags: `3d`, `mono`, `noplay` (`noblock` is accepted and ignored).
+At most 4 downloads run at once: a fifth `PlayURL` is refused. Channel: `Play`,
+`Pause`, `Stop` (frees it), `SetVolume`, `GetVolume`, `SetPos`, `SetTime`, `GetTime`,
+`GetLength`, `GetState` (0 stopped, 1 playing, 2 paused), `IsValid`. No looping, FFT or tags.
+Volume is also subject to the player's `volume`.
+
+- On an entity it plays on the entity's voice channel. Faces do not move by themselves.
+- `sbaudio.Play` sends the address (under 190 characters) and each client downloads it itself.
+  It starts `delay` seconds later (default 1); a client that gets the file later joins at the
+  matching place, or skips it when it is already over. Players who join afterwards get nothing.
+- All the HTTP rules apply, plus: 32 MB and 10 minutes a file, 4 loading and 16 loaded sounds,
+  6 server requests in 10 seconds. A player can refuse a server's sounds with `sb_audio_server 0`.
+- Files are kept in `hl2sb/cache/sbaudio` under made-up names until the map changes or the game
+  quits. Scripts cannot read them.
 
 ## 9. The sandbox gamemode
 
@@ -681,7 +872,6 @@ end )
 | General net messages | client to server: `engine.RequestSandbox`. Server to client: `UTIL.ClientPrint`, or engine state that is sent anyway (model, colour, health, `m_iClip2` of a weapon) |
 | Networked Lua variables | the same |
 | Sending Lua files to players | every player needs the same files. A client without the script of one of the server's weapons is disconnected with a message |
-| Text fields in panels | only `sbox.SearchBox`; a `TextEntry` inside a script panel crashes when clicked |
 | Hot reload | `lua_dofile` for a quick try, map reload for the real thing |
 | Files on the client | the server's `filesystem` |
 
@@ -779,6 +969,7 @@ ConCommand(string, string?) -> ConCommand
 ConVar(string, string, int?, string?, bool?, number?, bool?, number?) -> ConVar
 CTakeDamageInfo(Entity, Entity, number, int, int?, int?, int?, Vector?, Vector?) -> CTakeDamageInfo
 GuessDamageForce(CTakeDamageInfo, Vector, Vector, number?)
+HTTP() -> bool, string
 ImpulseScale(number, number) -> number
 include(string)
 KeyValues(string, string, int, string, int) -> KeyValues
@@ -2366,6 +2557,8 @@ Frame(Panel?, string?, bool?) -> Panel
 Panel(Panel?, string?) -> Panel
 PropertyDialog(Panel?, string) -> Panel
 PropertyPage(Panel?, string) -> Panel
+RichText(Panel?, string?) -> Panel
+TextEntry(Panel?, string?) -> Panel
 ```
 
 ### `Panel`
@@ -2506,6 +2699,116 @@ SetSizeable(bool)
 SetSmallCaption(bool)
 SetTitle(string, bool?)
 SetTitleBarVisible(bool)
+```
+
+### `TextEntry`
+
+*Client only:*
+
+```text
+GetCaretLineColumn
+GetCaretPos
+GetMaximumCharCount
+GetNumLines
+GetSelectedText
+GetSelection
+GetText
+GetTextLength
+GotoTextEnd
+GotoTextStart
+InsertText
+IsEditable
+IsMultiline
+SelectAllText
+SelectNone
+SetBackgroundColor
+SetCaretPos
+SetCatchEnterKey
+SetEditable
+SetFont
+SetLineWrap
+SetMaximumCharCount
+SetMultiline
+SetNumeric
+SetSelection
+SetSelectionColors
+SetTabInsert
+SetText
+SetTextColor
+SetTextHidden
+SetVerticalScrollbar
+Undo
+```
+
+### `RichText`
+
+*Client only:*
+
+```text
+AppendText
+GetText
+GotoTextEnd
+GotoTextStart
+InsertColorChange
+SetBackgroundColor
+SetFont
+SetText
+SetTextColor
+SetVerticalScrollbar
+```
+
+### `sound` and its channel
+
+*Client only:*
+
+```text
+PlayURL()
+```
+
+The channel: `Play`, `Pause`, `Stop`, `SetVolume(n)`, `GetVolume`, `SetPos(Vector)`, `SetTime(s)`, `GetTime`, `GetLength`, `GetState`, `IsValid`.
+
+### `HTTP`
+
+```text
+HTTP(table) -> bool, string?
+```
+
+### `cam`
+
+*Client only:*
+
+```text
+AngleToViewer(Vector, bool?) -> QAngle
+End3D2D()
+EyePos() -> Vector
+Start3D2D(Vector, QAngle, number)
+TextAngle(QAngle) -> QAngle
+```
+
+### `sbtext`
+
+*Server only:*
+
+```text
+Create() -> Entity
+GetText() -> string
+SetColor(?, Color)
+SetDoubleSided(?, bool?)
+SetFacing(?, option, QAngle, bool?)
+SetFont(?, option)
+SetMaxDistance()
+SetParent(?, Entity, Vector)
+SetSize()
+SetText(?, string)
+```
+
+### `sbaudio`
+
+*Server only:*
+
+```text
+Play{ url =, players =, pos =, entity =, volume =, delay = } -> int
+Stop(int?, players?)
 ```
 
 ### `Button`

@@ -448,11 +448,18 @@ def check_deps(conf):
 		for i in ['ZLIB', 'JPEG', 'PNG']:
 			conf.env['STLIB_' + i] = conf.env['LIB_' + i]
 			conf.env['LIB_' + i] = []
-		for i in ['d3dx9', 'd3d9', 'dsound', 'dxguid']:
+		for i in ['d3dx9', 'd3d9', 'dsound', 'dxguid', 'winhttp', 'ws2_32']:
 			conf.check(lib=i, uselib_store=i.upper())
 		if conf.options.OPUS:
 			conf.check(lib='opus', uselib_store='OPUS')
 			conf.env.STLIB_OPUS, conf.env.LIB_OPUS = conf.env.LIB_OPUS, []
+		# OGG Vorbis for downloaded sounds, linked statically. Without the package
+		# (mingw-w64-ucrt-x86_64-libvorbis) OGG files are refused at run time
+		if conf.check_cc(fragment='#include <vorbis/vorbisfile.h>\nint main(void){ov_clear(0);return 0;}',
+				lib=['vorbisfile', 'vorbis', 'ogg'], uselib_store='VORBIS', mandatory=False,
+				msg='Checking for library libvorbis'):
+			conf.env.STLIB_VORBIS, conf.env.LIB_VORBIS = conf.env.LIB_VORBIS, []
+			conf.env.DEFINES_VORBIS = ['SB_HAVE_VORBIS']
 	elif conf.env.DEST_OS == 'win32':
 		conf.check(lib='libz', uselib_store='ZLIB', define_name='USE_ZLIB')
 		# conf.check(lib='nvtc', uselib_store='NVTC')
@@ -701,7 +708,8 @@ def build(bld):
 	if bld.env.DEST_OS == 'win32':
 		projects['game'] += ['utils/bzip2']
 		projects['dedicated'] += ['utils/bzip2', 'inputsystem', 'vgui2/src', 'vgui2/vgui_surfacelib']
-		if bld.env.GAMES == 'hl2sb':
+		# runs twice in one process (clangdb first), so the list may already be done
+		if bld.env.GAMES == 'hl2sb' and 'game/server' in projects['dedicated']:
 			projects['dedicated'].remove('game/server') # it runs the game's own server.dll
 
 	if bld.env.OPUS or bld.env.DEST_OS == 'android':

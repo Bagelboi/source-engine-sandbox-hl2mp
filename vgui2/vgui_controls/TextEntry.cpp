@@ -80,6 +80,10 @@ TextEntry::TextEntry(Panel *parent, const char *panelName) : BaseClass(parent, p
 	m_hPreviousIME = input()->GetEnglishIMEHandle();
 	m_bDrawLanguageIDAtLeft = false;
 	m_nLangInset = 0;
+	m_bNoLineWrap = false;
+	m_bNoLanguage = false;
+	m_iScrollX = 0;
+	m_iScrolledCaret = -1;
 	m_bUseFallbackFont = false;
 	m_hFallbackFont = INVALID_FONT;
 
@@ -391,7 +395,7 @@ void TextEntry::CursorToPixelSpace(int cursorPos, int &cx, int &cy)
 {
 	int yStart = GetYStart();
 	
-	int x = DRAW_OFFSET_X, y = yStart;
+	int x = DRAW_OFFSET_X - m_iScrollX, y = yStart;
 	_pixelsIndent = 0;
 	int lineBreakIndexIndex = 0;
 	
@@ -465,7 +469,7 @@ int TextEntry::PixelToCursorSpace(int cx, int cy)
 	
 	// where to Start reading
 	int yStart = GetYStart();
-	int x = DRAW_OFFSET_X, y = yStart;
+	int x = DRAW_OFFSET_X - m_iScrollX, y = yStart;
 	_pixelsIndent = 0;
 	int lineBreakIndexIndex = 0;
 	
@@ -657,8 +661,21 @@ void TextEntry::PaintBackground()
 //	surface()->DrawSetColor(col);
 //	surface()->DrawFilledRect(0, 0, wide, tall);
 
+	// keep the caret of unwrapped text in view when it has moved
+	if ( _multiline && m_bNoLineWrap && m_iScrolledCaret != _cursorPos )
+	{
+		m_iScrolledCaret = _cursorPos;
+		int cx, cy;
+		CursorToPixelSpace( _cursorPos, cx, cy );
+		int right = wide - 8 - ( ( _vertScrollBar && _vertScrollBar->IsVisible() ) ? _vertScrollBar->GetWide() : 0 );
+		if ( cx > right )
+			m_iScrollX += cx - right;
+		else if ( cx < DRAW_OFFSET_X )
+			m_iScrollX = max( 0, m_iScrollX - ( DRAW_OFFSET_X - cx ) - right / 4 );
+	}
+
 	// where to Start drawing
-	int x = DRAW_OFFSET_X + _pixelsIndent, y = GetYStart();
+	int x = DRAW_OFFSET_X + _pixelsIndent - m_iScrollX, y = GetYStart();
 
 	m_nLangInset = 0;
 
@@ -666,7 +683,7 @@ void TextEntry::PaintBackground()
 	wchar_t shortcode[ 5 ];
 	shortcode[ 0 ] = L'\0';
 
-	if ( m_bAllowNonAsciiCharacters )
+	if ( m_bAllowNonAsciiCharacters && !m_bNoLanguage )
 	{
 		input()->GetIMELanguageShortCode( shortcode, sizeof( shortcode ) );
 
@@ -961,7 +978,7 @@ void TextEntry::PerformLayout()
 // moves x,y to the Start of the next line of text
 void TextEntry::AddAnotherLine(int &cx, int &cy)
 {
-	cx = DRAW_OFFSET_X + _pixelsIndent;
+	cx = DRAW_OFFSET_X + _pixelsIndent - m_iScrollX;
 	cy += (surface()->GetFontTall(_font) + DRAW_OFFSET_Y);
 }
 
@@ -1059,7 +1076,7 @@ void TextEntry::RecalculateLineBreaks()
 		}
 				
 		// check to see if the word is past the end of the line [wordStartIndex, i)
-		if ((x + charWidth) >= wide || ch == '\r' || ch == '\n')
+		if (((x + charWidth) >= wide && !m_bNoLineWrap) || ch == '\r' || ch == '\n')
 		{
 			// add another line
 			AddAnotherLine(x,y);
@@ -1203,6 +1220,52 @@ void TextEntry::SetMultiline(bool state)
 bool TextEntry::IsMultiline()
 {
 	return _multiline;
+}
+
+void TextEntry::SetCaretPos( int pos )
+{
+	_cursorPos = clamp( pos, 0, m_TextStream.Count() );
+	_putCursorAtEnd = _cursorIsAtEnd = false;
+	_select[0] = -1;
+	_select[1] = _cursorPos;
+	if ( _multiline )
+	{
+		RecalculateLineBreaks();
+		LayoutVerticalScrollBarSlider();
+	}
+	else
+	{
+		ScrollLeft();
+		ScrollRight();
+	}
+	ResetCursorBlink();
+	Repaint();
+}
+
+void TextEntry::SetSelectionRange( int from, int to )
+{
+	from = clamp( from, 0, m_TextStream.Count() );
+	to = clamp( to, 0, m_TextStream.Count() );
+	SetCaretPos( to );
+	_select[0] = from == to ? -1 : from;
+	_select[1] = to;
+}
+
+void TextEntry::SetLineWrap( bool wrap )
+{
+	m_bNoLineWrap = !wrap;
+	m_iScrollX = 0;
+	m_iScrolledCaret = -1;
+	InvalidateLineBreaks();
+}
+
+void TextEntry::InvalidateLineBreaks()
+{
+	_recalculateBreaksIndex = 0;
+	m_LineBreaks.RemoveAll();
+	m_LineBreaks.AddToTail( BUFFER_SIZE );
+	InvalidateLayout();
+	Repaint();
 }
 
 //-----------------------------------------------------------------------------

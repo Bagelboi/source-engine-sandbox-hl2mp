@@ -78,9 +78,21 @@ public:
 	virtual void PostChildPaint();
 	virtual void PerformLayout();
 
+	// the child that was last given the keyboard, for panels of the Lua Derma
+	// library; the input system asks a popup for it
+	virtual VPANEL GetCurrentKeyFocus();
+
+	// set by the Derma library: docking, DermaPaintOver, remembered focus
+	bool m_bDerma;
+
 protected:
-	MESSAGE_FUNC_ENUM_ENUM( OnRequestFocus, "OnRequestFocus", VPANEL, subFocus, VPANEL, defaultPanel);
+	// the arguments are panel handles, not VPANELs: an int version of this map
+	// entry made every focus request below one of these panels crash
+	MESSAGE_FUNC_HANDLE_HANDLE( OnRequestFocus, "OnRequestFocus", subFocus, defaultPanel);
 	MESSAGE_FUNC_INT_INT( OnScreenSizeChanged, "OnScreenSizeChanged", oldwide, oldtall );
+
+private:
+	HPanel m_hKeyFocus;
 };
 
 } // namespace vgui

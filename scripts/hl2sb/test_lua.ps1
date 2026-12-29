@@ -253,6 +253,34 @@ try {
 			Send-Game 'lua_dofile_cl tests/vgui_client_after.lua'
 			$null = Expect-Log "$phase.client_vgui_after_finished" "@@DONE\|$phase\|client\|vgui_client_after" $from 30
 			Send-Game '-buildmenu'
+
+			# the Derma library and the example editor
+			$from = Get-LineCount
+			Send-Game 'lua_dofile_cl tests/derma_client.lua'
+			$null = Expect-Log "$phase.client_derma_finished" "@@DONE\|$phase\|client\|derma_client$" $from 30
+			Send-Game 'texteditor'
+			Start-Sleep -Seconds 1
+			$from = Get-LineCount
+			Send-Game 'lua_dofile_cl tests/derma_client_after.lua'
+			$null = Expect-Log "$phase.client_derma_after_finished" "@@DONE\|$phase\|client\|derma_client_after" $from 30
+
+			# HTTP refusals and JSON: needs no network
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/http_common.lua'
+			Send-Game 'lua_dofile_cl tests/http_common.lua'
+			$null = Expect-Log "$phase.server_http_finished" "@@DONE\|$phase\|server\|http_common$" $from 30
+			Start-Sleep -Seconds 8
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/http_common_after.lua'
+			Send-Game 'lua_dofile_cl tests/http_common_after.lua'
+			$null = Expect-Log "$phase.client_http_after_finished" "@@DONE\|$phase\|client\|http_common_after" $from 30
+
+			# texts in the world and downloaded sounds
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/world.lua'
+			Send-Game 'lua_dofile_cl tests/world_client.lua'
+			$null = Expect-Log "$phase.server_world_finished" "@@DONE\|$phase\|server\|world$" $from 30
+			$null = Expect-Log "$phase.client_world_finished" "@@DONE\|$phase\|client\|world_client" $from 30
 		}
 
 		# the sandbox spawn menu and tools, once is enough, on the open map

@@ -199,6 +199,7 @@ LUALIB_API int (luaopen_vgui_Button) (lua_State *L);
 LUALIB_API int (luaopen_vgui_CheckButton) (lua_State *L);
 LUALIB_API int (luaopen_vgui_PropertyPage) (lua_State *L);
 LUALIB_API int (luaopen_vgui_PropertyDialog) (lua_State *L);
+LUALIB_API int (luaopen_vgui_TextEntry) (lua_State *L);
 #endif
 
 /* open all Source Engine libraries */

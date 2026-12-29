@@ -28,7 +28,7 @@ Multiplayer works on a local network, without Steam: see [Playing with friends](
 - [MSYS2](https://www.msys2.org) with the UCRT64 toolchain. In an MSYS2 shell:
 
   ```bash
-  pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libjpeg-turbo mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-opus
+  pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libjpeg-turbo mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-opus mingw-w64-ucrt-x86_64-libvorbis
   ```
 
 - Python 3 and Git

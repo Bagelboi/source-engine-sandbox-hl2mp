@@ -22,6 +22,10 @@
 #include <vgui_controls/lPanel.h>
 #endif
 
+#ifdef HL2SB
+#include "sb_http.h"
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -581,6 +585,11 @@ void luasrc_shutdown (void) {
 #endif
 
   RemoveGlobalChangeCallbacks();
+
+#ifdef HL2SB
+  // before the state closes, which holds their callbacks
+  SB_HttpCancelAll();
+#endif
 
 #ifdef CLIENT_DLL
   luasrc_releasepanels(L);

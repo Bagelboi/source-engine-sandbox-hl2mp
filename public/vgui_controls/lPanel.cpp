@@ -17,6 +17,8 @@
 #include <vgui_controls/Frame.h>
 #include <vgui_controls/PropertyDialog.h>
 #include <vgui_controls/PropertyPage.h>
+#include <vgui_controls/RichText.h>
+#include <vgui_controls/TextEntry.h>
 #include "luamanager.h"
 #include "luasrclib.h"
 #include "vgui_int.h"
@@ -119,6 +121,10 @@ LUA_API lua_Panel *lua_topanel (lua_State *L, int idx) {
 static void PushPanelMetatable (lua_State *L, Panel *pPanel) {
   const char *names[4];
   int n = 0;
+  if (dynamic_cast<TextEntry *>(pPanel))
+    names[n++] = "TextEntry";
+  if (dynamic_cast<RichText *>(pPanel))
+    names[n++] = "RichText";
   if (dynamic_cast<PropertyDialog *>(pPanel))
     names[n++] = "PropertyDialog";
   if (dynamic_cast<Frame *>(pPanel))

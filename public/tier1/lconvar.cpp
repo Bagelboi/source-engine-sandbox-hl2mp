@@ -314,12 +314,18 @@ static int ConVar_IsRegistered (lua_State *L) {
 }
 
 static int ConVar_Revert (lua_State *L) {
-  luaL_checkownconvar(L, 1)->Revert();
+  ConVar *pConVar = luaL_checkownconvar(L, 1);
+  if (!V_strnicmp(pConVar->GetName(), "sb_http", 7))
+    return luaL_error(L, "scripts cannot change %s", pConVar->GetName());
+  pConVar->Revert();
   return 0;
 }
 
 static int ConVar_SetValue (lua_State *L) {
   ConVar *pConVar = luaL_checkownconvar(L, 1);
+  // only the person at the computer says what scripts may reach
+  if (!V_strnicmp(pConVar->GetName(), "sb_http", 7))
+    return luaL_error(L, "scripts cannot change %s", pConVar->GetName());
   if (lua_type(L, 2) == LUA_TNUMBER)
     pConVar->SetValue((float)lua_tonumber(L, 2));
   else

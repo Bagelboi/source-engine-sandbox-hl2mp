@@ -76,6 +76,10 @@ def build(bld):
 
 	if bld.env.GAMES == 'hl2sb':
 		libs += ['lua']
+		if bld.env.DEST_OS == 'win32':
+			libs += ['WINHTTP', 'WS2_32'] # HTTP for scripts
+			if bld.env.DEFINES_VORBIS:
+				libs += ['VORBIS'] # downloaded OGG sounds
 
 	source += game["sources"] + ['../../public/tier0/memoverride.cpp']
 	includes += game["includes"]

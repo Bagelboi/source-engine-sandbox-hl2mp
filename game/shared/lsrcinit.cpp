@@ -18,6 +18,17 @@
 // Client states run scripts a server can supply, see the libraries themselves
 // for what is left out there. Libraries of the mod that are not listed are not
 // ported.
+#ifdef HL2SB
+#include "lhttp.h"
+#ifdef CLIENT_DLL
+LUALIB_API int (luaopen_cam) (lua_State *L);
+LUALIB_API int (luaopen_sbaudio_client) (lua_State *L);
+#else
+LUALIB_API int (luaopen_sbtext) (lua_State *L);
+LUALIB_API int (luaopen_sbaudio) (lua_State *L);
+#endif
+#endif
+
 static const luaL_Reg luasrclibs[] = {
   {LUA_COLORLIBNAME, luaopen_Color},
   {LUA_CONCOMMANDLIBNAME, luaopen_ConCommand},
@@ -66,6 +77,9 @@ static const luaL_Reg luasrclibs[] = {
   {LUA_VGUILIBNAME, luaopen_vgui_CheckButton},
   {LUA_VGUILIBNAME, luaopen_vgui_PropertyPage},
   {LUA_VGUILIBNAME, luaopen_vgui_PropertyDialog},
+#ifdef HL2SB
+  {LUA_VGUILIBNAME, luaopen_vgui_TextEntry},
+#endif
 #endif
 #ifndef CLIENT_DLL
   {LUA_HL2MPPLAYERLIBNAME, luaopen_CHL2MP_Player},
@@ -79,6 +93,14 @@ static const luaL_Reg luasrclibs[] = {
 #ifdef HL2SB
   {"sbox", luaopen_sbox},
   {"sbface", luaopen_sbface},
+  {"SBHttp", luaopen_SBHttp},
+#ifdef CLIENT_DLL
+  {"cam", luaopen_cam},
+  {"sound", luaopen_sbaudio_client},
+#else
+  {"sbtext", luaopen_sbtext},
+  {"sbaudio", luaopen_sbaudio},
+#endif
 #endif
   // the metamethods of all entity classes, after the classes
   {"EntityValues", luaopen_EntityValues},

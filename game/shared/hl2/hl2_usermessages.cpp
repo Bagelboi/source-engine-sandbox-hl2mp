@@ -48,6 +48,7 @@ void RegisterUserMessages( void )
 #ifdef HL2SB
 	usermessages->Register( "SBoxAnim", -1 );
 	usermessages->Register( "SBoxClean", 0 );
+	usermessages->Register( "SBAudio", -1 );
 #endif
 
 #ifndef _X360

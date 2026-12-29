@@ -230,6 +230,17 @@ public:
 
 	void SetUseFallbackFont( bool bState, HFont hFallback );
 
+	// for scripts. Positions count characters from 0
+	int GetCaretPos() const { return _cursorPos; }
+	void SetCaretPos( int pos );
+	void SetSelectionRange( int from, int to );
+	// multiline only: without wrapping a long line scrolls sideways
+	void SetLineWrap( bool wrap );
+	// the keyboard's language beside the text, when it is not English
+	void SetLanguageShown( bool shown ) { m_bNoLanguage = !shown; }
+	// call after changing what decides where lines break
+	void InvalidateLineBreaks();
+
 protected:
 	virtual void ResetCursorBlink();
 	virtual void PerformLayout();  // layout the text in the window
@@ -380,6 +391,10 @@ private:
 	int					m_hPreviousIME;
 	bool				m_bDrawLanguageIDAtLeft;
 	int					m_nLangInset;
+	bool				m_bNoLineWrap;
+	bool				m_bNoLanguage;
+	int					m_iScrollX;		// sideways scroll of unwrapped text
+	int					m_iScrolledCaret;
 
 	bool				m_bUseFallbackFont : 1;
 	HFont				m_hFallbackFont;
