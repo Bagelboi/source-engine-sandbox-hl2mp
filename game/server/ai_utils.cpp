@@ -578,3 +578,21 @@ bool CTraceFilterNav::ShouldHitEntity( IHandleEntity *pHandleEntity, int content
 
 	return CTraceFilterSimple::ShouldHitEntity( pHandleEntity, contentsMask );
 }
+
+#ifdef HL2SB
+CBasePlayer *AI_GetSinglePlayer()
+{
+	// also returns the first player found when there is no listen server host
+	return UTIL_GetLocalPlayer();
+}
+
+CBasePlayer *AI_GetNearestPlayer( const Vector& pos )
+{
+	return UTIL_GetNearestPlayer( pos );
+}
+
+CBasePlayer *AI_GetNearestVisiblePlayer( CBaseEntity *pEntity, int mask )
+{
+	return UTIL_GetNearestVisiblePlayer( pEntity, mask );
+}
+#endif // HL2SB

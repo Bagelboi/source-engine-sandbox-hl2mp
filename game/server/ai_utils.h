@@ -21,6 +21,13 @@
 //
 //-----------------------------------------------------------------------------
 
+#ifdef HL2SB
+// In HL2SB the listen server host, or the first player, stands in for the
+// single player, in multiplayer too. NULL with no players.
+CBasePlayer *AI_GetSinglePlayer();
+CBasePlayer *AI_GetNearestPlayer( const Vector& pos );
+CBasePlayer *AI_GetNearestVisiblePlayer( CBaseEntity *pEntity, int mask = MASK_BLOCKLOS );
+#else
 inline CBasePlayer *AI_GetSinglePlayer()
 {
 	if ( gpGlobals->maxClients > 1 )
@@ -30,6 +37,7 @@ inline CBasePlayer *AI_GetSinglePlayer()
 	
 	return UTIL_GetLocalPlayer();
 }
+#endif // HL2SB
 
 inline bool AI_IsSinglePlayer()
 {

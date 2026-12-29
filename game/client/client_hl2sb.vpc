@@ -8,7 +8,7 @@ $Configuration
 {
 	$Compiler
 	{
-		$PreprocessorDefinitions		"$BASE;LUA_SDK;HL2SB"
+		$PreprocessorDefinitions		"$BASE;LUA_SDK;HL2SB;ARGG"
 		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\lua-5.1.5\src;$SRCDIR\lua-5.1.5\etc"
 	}
 }
@@ -17,6 +17,7 @@ $Project "Client (HL2SB)"
 {
 	$Folder "Lua"
 	{
+		$File	"$SRCDIR\game\shared\hl2mp\weapon_physgun.cpp"
 		$File	"$SRCDIR\game\shared\basescripted.cpp"
 		$File	"$SRCDIR\game\shared\basescripted.h"
 		$File	"$SRCDIR\game\shared\hl2mp\weapon_hl2mpbase_scriptedweapon.cpp"

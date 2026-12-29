@@ -227,6 +227,13 @@ try {
 		Send-Game 'lua_dofile_cl tests/gamemode_client_after.lua'
 		$null = Expect-Log "$phase.client_gamemode_finished" "@@DONE\|$phase\|client\|gamemode_client_after" $from 30
 
+		# physgun and NPCs, once is enough
+		if ($phase -eq 'map1') {
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/physgun_npc.lua'
+			$null = Expect-Log "$phase.server_physgun_npc_finished" "@@DONE\|$phase\|server\|physgun_npc" $from 30
+		}
+
 		# scripted entities and weapons; the objects stay for the map change
 		Send-Game 'sv_cheats 1'
 		Send-Game 'ent_create prop_example'

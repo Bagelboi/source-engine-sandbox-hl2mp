@@ -1031,20 +1031,52 @@ void CHL2MPRules::DeathNotice( CBasePlayer *pVictim, const CTakeDamageInfo &info
 	// Work out what killed the player, and send a message to all clients about it
 	const char *killer_weapon_name = "world";		// by default, the player is killed by the world
 	int killer_ID = 0;
+#if defined ( LUA_SDK )
+	const char *killer_class_name = "class C_World";		// by default, the player is killed by the world
+	const char *weapon_class_name = NULL;
+#endif
 
 	// Find the killer & the scorer
+#if defined ( LUA_SDK )
+	CBaseEntity *pInflictor = lInfo.GetInflictor();
+	CBaseEntity *pKiller = lInfo.GetAttacker();
+#else
 	CBaseEntity *pInflictor = info.GetInflictor();
 	CBaseEntity *pKiller = info.GetAttacker();
+#endif
 	CBasePlayer *pScorer = GetDeathScorer( pKiller, pInflictor );
 
 	// Custom kill type?
+#if defined ( LUA_SDK )
+	if ( lInfo.GetDamageCustom() )
+	{
+		killer_weapon_name = GetDamageCustomString( lInfo );
+		if ( pKiller )
+			killer_class_name = pKiller->GetClassname();
+		if ( pInflictor )
+			weapon_class_name = pInflictor->GetClassname();
+#else
 	if ( info.GetDamageCustom() )
 	{
 		killer_weapon_name = GetDamageCustomString( info );
+#endif
 		if ( pScorer )
 		{
 			killer_ID = pScorer->GetUserID();
 		}
+
+#ifdef LUA_SDK
+		if ( pKiller && weapon_class_name && !Q_strcmp( killer_class_name, weapon_class_name ) )
+		{
+			// If the inflictor is the killer,  then it must be their current weapon doing the damage
+			CAI_BaseNPC *pNPC = pKiller->MyNPCPointer();
+			if ( pNPC && pNPC->GetActiveWeapon() )
+			{
+				killer_weapon_name = pNPC->GetActiveWeapon()->GetClassname();
+				weapon_class_name = pNPC->GetActiveWeapon()->GetClassname();
+			}
+		}
+#endif
 	}
 	else
 	{
@@ -1069,10 +1101,30 @@ void CHL2MPRules::DeathNotice( CBasePlayer *pVictim, const CTakeDamageInfo &info
 				}
 			}
 		}
+#ifdef LUA_SDK
+		else if ( pKiller && pInflictor )
+		{
+			killer_weapon_name = pInflictor->GetClassname();
+			killer_class_name = pKiller->GetClassname();
+			weapon_class_name = pInflictor->GetClassname();
+
+			if ( !Q_strcmp( killer_class_name, weapon_class_name ) )
+			{
+				// If the inflictor is the killer,  then it must be their current weapon doing the damage
+				CAI_BaseNPC *pNPC = pKiller->MyNPCPointer();
+				if ( pNPC && pNPC->GetActiveWeapon() )
+				{
+					killer_weapon_name = pNPC->GetActiveWeapon()->GetClassname();
+					weapon_class_name = pNPC->GetActiveWeapon()->GetClassname();
+				}
+			}
+		}
+#else
 		else
 		{
 			killer_weapon_name = pInflictor->GetClassname();
 		}
+#endif
 
 		// strip the NPC_* or weapon_* from the inflictor's classname
 		if ( strncmp( killer_weapon_name, "weapon_", 7 ) == 0 )
@@ -1118,7 +1170,13 @@ void CHL2MPRules::DeathNotice( CBasePlayer *pVictim, const CTakeDamageInfo &info
 	{
 		event->SetInt("userid", pVictim->GetUserID() );
 		event->SetInt("attacker", killer_ID );
+#ifdef LUA_SDK
+		event->SetString("attackername", killer_class_name );
+#endif
 		event->SetString("weapon", killer_weapon_name );
+#ifdef LUA_SDK
+		event->SetString("weaponname", weapon_class_name ? weapon_class_name : "" );
+#endif
 		event->SetInt( "priority", 7 );
 		gameeventmanager->FireEvent( event );
 	}

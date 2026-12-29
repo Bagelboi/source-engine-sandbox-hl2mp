@@ -195,3 +195,5 @@ client scripted_client addon_script
 server scripted_reload weapon_reloaded
 server scripted_reload weapon_dropped
 server scripted_after weapon_picked_up
+server physgun_npc physgun_given map1
+server physgun_npc npc_spawns map1

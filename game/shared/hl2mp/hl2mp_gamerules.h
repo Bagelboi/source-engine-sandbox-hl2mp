@@ -164,6 +164,10 @@ public:
 
 	
 	bool	IsTeamplay( void ) { return m_bTeamPlayEnabled;	}
+#ifdef HL2SB
+	// the mega physgun is an episodic single player rule
+	bool	MegaPhyscannonActive( void ) { return false; }
+#endif
 #ifdef LUA_SDK
 #ifndef CLIENT_DLL
 	bool	FPlayerCanTakeDamage( CBasePlayer *pPlayer, CBaseEntity *pAttacker, const CTakeDamageInfo &info );
