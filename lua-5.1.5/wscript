@@ -1,0 +1,27 @@
+#! /usr/bin/env python
+# encoding: utf-8
+
+# Lua 5.1.5 and LuaBitOp as a static library, only used by the hl2sb game DLLs.
+# Built as C: lua_error uses longjmp.
+
+top = '.'
+PROJECT_NAME = 'lua'
+
+def options(opt):
+	return
+
+def configure(conf):
+	return
+
+def build(bld):
+	source = bld.path.ant_glob('src/*.c') + ['src/LuaBitOp-1.0.2/bit.c']
+
+	bld.stlib(
+		source   = source,
+		target   = PROJECT_NAME,
+		name     = PROJECT_NAME,
+		features = 'c',
+		includes = ['src'],
+		subsystem = bld.env.MSVC_SUBSYSTEM,
+		idx      = bld.get_taskgen_count()
+	)

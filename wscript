@@ -495,6 +495,10 @@ def configure(conf):
 
 	define_platform(conf)
 
+	conf.env.GAMES = conf.options.GAMES
+	if conf.env.GAMES == 'hl2sb':
+		projects['game'] += ['lua-5.1.5']
+
 	if conf.env.TOGLES:
 		projects['game'] += ['togles']
 	elif conf.env.GL:
@@ -698,6 +702,9 @@ def build(bld):
 	elif bld.env.DEDICATED:
 		bld.add_subproject(projects['dedicated'])
 	else:
+		if bld.env.GAMES == 'hl2sb':
+			projects['game'] += ['lua-5.1.5']
+
 		if bld.env.TOGLES:
 			projects['game'] += ['togles']
 		elif bld.env.GL:

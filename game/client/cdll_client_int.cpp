@@ -171,6 +171,10 @@ extern vgui::IInputInternal *g_InputInternal;
 #include "sixense/in_sixense.h"
 #endif
 
+#ifdef LUA_SDK
+#include "luamanager.h"
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -1577,6 +1581,14 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 		return;
 	g_bLevelInitialized = true;
 
+#ifdef LUA_SDK
+	// Add the Lua environment.
+	luasrc_init();
+
+	luasrc_dofolder( L, LUA_PATH_GAME_SHARED );
+	luasrc_dofolder( L, LUA_PATH_GAME_CLIENT );
+#endif
+
 	input->LevelInit();
 
 	vieweffects->LevelInit();
@@ -1741,6 +1753,10 @@ void CHLClient::LevelShutdown( void )
 	// Shutdown the ragdoll recorder
 	CReplayRagdollRecorder::Instance().Shutdown();
 	CReplayRagdollCache::Instance().Shutdown();
+#endif
+
+#ifdef LUA_SDK
+	luasrc_shutdown();
 #endif
 }
 
