@@ -103,7 +103,11 @@ $temporary = @(
 )
 
 $script:game = $null
+# the run changes saved settings (gamemode), put the player's back afterwards
+$Config = Join-Path $Mod 'cfg\config.cfg'
+$ConfigBackup = "$Config.luatest"
 try {
+	if (Test-Path $Config) { Copy-Item $Config $ConfigBackup -Force }
 	$source = Join-Path $PSScriptRoot 'tests'
 	New-Item -ItemType Directory -Force $TestDir | Out-Null
 	if (Test-Path $source) { Copy-Item (Join-Path $source '*') $TestDir -Force }
@@ -120,6 +124,7 @@ try {
 	for ($i = 0; $i -lt 60 -and [Drive]::Find($script:game.Id) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
 	Start-Sleep -Seconds 4
 	Send-Game 'lua_debug_log 1'
+	Send-Game 'gamemode sandbox'
 
 	$first = $true
 	foreach ($phase in $Maps.Keys) {
@@ -195,7 +200,35 @@ try {
 		Send-Game 'lua_dofile_cl ../lua_test_outside.lua'
 		Send-Game 'lua_dofile_cl tests/client_after.lua'
 		$null = Expect-Log "$phase.client_after_finished" "@@DONE\|$phase\|client\|after" $from 30
+
+		$from = Get-LineCount
+		Send-Game 'lua_dofile tests/gamemode.lua'
+		$null = Expect-Log "$phase.server_gamemode_finished" "@@DONE\|$phase\|server\|gamemode" $from 30
+		Send-Game 'lua_dofile_cl tests/gamemode_client.lua'
+		Start-Sleep -Seconds 1
+		Send-Game 'lua_dofile_cl tests/gamemode_client_after.lua'
+		$null = Expect-Log "$phase.client_gamemode_finished" "@@DONE\|$phase\|client\|gamemode_client_after" $from 30
 	}
+
+	# the other gamemode, from the next map on
+	$from = Get-LineCount
+	Send-Game 'disconnect'
+	$null = Expect-Log 'dm.server_shutdown' '\[server\] state shutdown' $from 30
+	$from = Get-LineCount
+	Send-Game 'gamemode deathmatch'
+	Send-Game "map $($Maps.map1)"
+	$loaded = (Expect-Log 'dm.server_in_game' '\[server\] client active:' $from 120) -and
+		(Expect-Log 'dm.client_in_game' '\[client\] level loaded' $from 60)
+	if (-not $loaded) { throw 'the deathmatch map did not load' }
+	Start-Sleep -Seconds 2
+	Send-Game 'lua_dostring TEST_PHASE="dm"'
+	Send-Game 'lua_dostring_cl TEST_PHASE="dm"'
+	$from = Get-LineCount
+	Send-Game 'lua_dofile tests/gamemode_dm.lua'
+	Send-Game 'lua_dofile_cl tests/gamemode_dm.lua'
+	$null = Expect-Log 'dm.server_finished' '@@DONE\|dm\|server\|gamemode_dm' $from 30
+	$null = Expect-Log 'dm.client_finished' '@@DONE\|dm\|client\|gamemode_dm' $from 30
+	Send-Game 'gamemode sandbox'
 
 	$from = Get-LineCount
 	Send-Game 'quit'
@@ -229,7 +262,8 @@ finally {
 		foreach ($entry in Get-Content (Join-Path $TestDir 'manifest.txt')) {
 			if (-not $entry.Trim() -or $entry.StartsWith('#')) { continue }
 			$side, $suite, $name, $only = $entry.Trim() -split '\s+'
-			foreach ($phase in $Maps.Keys) {
+			$phases = if ($only -eq 'dm') { @('dm') } else { @($Maps.Keys) }
+			foreach ($phase in $phases) {
 				if ($only -and $only -ne $phase) { continue }
 				$key = "$phase $side $name"
 				$expectedKeys[$key] = $true
@@ -242,10 +276,16 @@ finally {
 		}
 
 		# errors other than the ones the tests provoke on purpose
-		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|module ''surface'' not found'
+		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|module ''surface'' not found|module ''vgui'' not found|buildmenu\.lua:9:'
 		$unexpected = @($lines | Where-Object { $_ -match '\] (error: |PANIC)' -and $_ -notmatch $provoked })
 		$shown = if ($unexpected.Count) { $unexpected -join ' // ' } else { 'none' }
 		Add-Result ($unexpected.Count -eq 0) 'log.no_unexpected_errors' 'none' $shown
+
+		# hook.lua warns about failing hooks and gamemode functions. Expected: the one
+		# the tests add, and the client panels that need VGUI
+		$warnings = @($lines | Where-Object { $_ -match '\] warning: ' -and $_ -notmatch 'boom_hook|GAMEMODE: ''Initialize'' Failed: .*vgui' })
+		$shown = if ($warnings.Count) { $warnings -join ' // ' } else { 'none' }
+		Add-Result ($warnings.Count -eq 0) 'log.no_unexpected_warnings' 'none' $shown
 
 		$malformed = @($lines | Where-Object { $_ -notmatch '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? \[(server|client|gameui)\] ' })
 		Add-Result ($lines.Count -gt 0 -and $malformed.Count -eq 0) 'log.line_format' 'timestamp and side on every line' "$($lines.Count) lines, $($malformed.Count) malformed"
@@ -254,6 +294,7 @@ finally {
 		Add-Result $false 'runner.results' 'results read' "$($_.Exception.Message)"
 	}
 
+	if (Test-Path $ConfigBackup) { Move-Item $ConfigBackup $Config -Force }
 	foreach ($file in $temporary) { Remove-Item $file -ErrorAction SilentlyContinue }
 
 	$summary = "SUMMARY: $($script:passed) passed, $($script:failed) failed - " + $(if ($script:failed) { 'FAILED' } else { 'OK' })

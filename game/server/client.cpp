@@ -45,6 +45,11 @@
 #include "weapon_physcannon.h"
 #endif
 
+#ifdef LUA_SDK
+#include "luamanager.h"
+#include "lbaseplayer_shared.h"
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -143,6 +148,28 @@ void Host_Say( edict_t *pEdict, const CCommand &args, bool teamonly )
 	{
 		pPlayer = ((CBasePlayer *)CBaseEntity::Instance( pEdict ));
 		Assert( pPlayer );
+
+#if defined ( LUA_SDK )
+		if ( luasrc_canhook() )
+		{
+			BEGIN_LUA_CALL_HOOK( "Host_Say" );
+				lua_pushplayer( L, pPlayer );
+				lua_pushstring( L, p );
+				lua_pushboolean( L, teamonly );
+			END_LUA_CALL_HOOK( 3, 1 );
+
+			// false swallows the message, a string replaces it
+			if ( lua_type( L, -1 ) == LUA_TSTRING )
+			{
+				p = (char *)luasrc_tempstring( L, -1 );
+				lua_pop( L, 1 );
+			}
+			else
+			{
+				RETURN_LUA_NONE();
+			}
+		}
+#endif
 
 		// make sure the text has valid content
 		p = CheckChatText( pPlayer, p );

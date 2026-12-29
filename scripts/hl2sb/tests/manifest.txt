@@ -165,3 +165,15 @@ client entities_client ammo_index_checked
 client entities_client null_entity
 client entities_client trace
 client entities_client trace_readonly
+server gamemode name
+server gamemode spawn_hooks
+server gamemode loadout
+server gamemode damage_hook
+server gamemode erroring_hook
+server gamemode death_hook
+client gamemode name
+client gamemode hook_changes_view
+client gamemode hud_hook
+server gamemode dm_name dm
+server gamemode dm_loadout dm
+client gamemode dm_name dm

@@ -53,88 +53,86 @@
   lua_setfield(L, -2, lib); \
   lua_pop(L, 1);
 
+// Calls from C++ into Lua.
+//
+// BEGIN_LUA_CALL_*, push the arguments, END_LUA_CALL_*( nArgs, nResults ).
+// All calls are protected. While luasrc_canhook() is true, exactly nResults
+// values (nil for anything missing, or after an error) are on the stack after
+// END, and have to be taken off again, usually by one of the RETURN_LUA_ macros.
+// While it is false nothing is called or pushed, so code that reads the results
+// itself has to be inside "if ( luasrc_canhook() )".
+
+// true if Lua is up and this is the thread it runs on
+bool        luasrc_canhook (void);
+bool        luasrc_beginhook (lua_State *L, const char *name);
+bool        luasrc_beginmethod (lua_State *L, int ref, const char *name);
+void        luasrc_endcall (lua_State *L, int nargs, int nresults);
+void        luasrc_pushnils (lua_State *L, int n);
+// true if the userdata at idx has the metatable registered as tname. Never raises.
+bool        luasrc_isudata (lua_State *L, int idx, const char *tname);
+// a copy of the string at idx that stays valid after it is popped
+const char *luasrc_tempstring (lua_State *L, int idx);
+// true if the active gamemode has a function of this name
+bool        luasrc_gamemodehas (const char *name);
+
 #define BEGIN_LUA_CALL_HOOK(functionName) \
-  lua_getglobal(L, "hook"); \
-  if (lua_istable(L, -1)) { \
-    lua_getfield(L, -1, "call"); \
-	if (lua_isfunction(L, -1)) { \
-	  lua_remove(L, -2); \
-	  int args = 0; \
-	  lua_pushstring(L, functionName); \
-	  lua_getglobal(L, "_GAMEMODE"); \
-	  args = 2;
+  if (luasrc_canhook()) { \
+    if (luasrc_beginhook(L, functionName)) {
 
 #define END_LUA_CALL_HOOK(nArgs, nresults) \
-	  args += nArgs; \
-	  luasrc_pcall(L, args, nresults, 0); \
-	} \
-	else \
-	  lua_pop(L, 2); \
-  } \
-  else \
-    lua_pop(L, 1);
+      luasrc_endcall(L, (nArgs) + 2, nresults); \
+    } \
+    else \
+      luasrc_pushnils(L, nresults); \
+  }
 
 #define BEGIN_LUA_CALL_WEAPON_METHOD(functionName) \
-  lua_getref(L, m_nTableReference); \
-  lua_getfield(L, -1, functionName); \
-  lua_remove(L, -2); \
-  if (lua_isfunction(L, -1)) { \
-    int args = 0; \
-	lua_pushweapon(L, this); \
-	++args;
+  if (luasrc_canhook()) { \
+    if (luasrc_beginmethod(L, m_nTableReference, functionName)) { \
+      lua_pushweapon(L, this);
 
 #define END_LUA_CALL_WEAPON_METHOD(nArgs, nresults) \
-	args += nArgs; \
-	luasrc_pcall(L, args, nresults, 0); \
-  } \
-  else \
-    lua_pop(L, 1);
+      luasrc_endcall(L, (nArgs) + 1, nresults); \
+    } \
+    else \
+      luasrc_pushnils(L, nresults); \
+  }
 
 #define BEGIN_LUA_CALL_WEAPON_HOOK(functionName, pWeapon) \
-  if (pWeapon->IsScripted()) { \
-    lua_getref(L, pWeapon->m_nTableReference); \
-    lua_getfield(L, -1, functionName); \
-    lua_remove(L, -2); \
-    int args = 0; \
-    lua_pushweapon(L, pWeapon); \
-    ++args;
+  if (luasrc_canhook() && (pWeapon)->IsScripted()) { \
+    if (luasrc_beginmethod(L, (pWeapon)->m_nTableReference, functionName)) { \
+      lua_pushweapon(L, pWeapon);
 
 #define END_LUA_CALL_WEAPON_HOOK(nArgs, nresults) \
-    args += nArgs; \
-    luasrc_pcall(L, args, nresults, 0); \
+      luasrc_endcall(L, (nArgs) + 1, nresults); \
+    } \
+    else \
+      luasrc_pushnils(L, nresults); \
   }
 
 #define BEGIN_LUA_CALL_ENTITY_METHOD(functionName) \
-  lua_getref(L, m_nTableReference); \
-  lua_getfield(L, -1, functionName); \
-  lua_remove(L, -2); \
-  if (lua_isfunction(L, -1)) { \
-    int args = 0; \
-	lua_pushanimating(L, this); \
-	++args;
+  if (luasrc_canhook()) { \
+    if (luasrc_beginmethod(L, m_nTableReference, functionName)) { \
+      lua_pushanimating(L, this);
 
 #define END_LUA_CALL_ENTITY_METHOD(nArgs, nresults) \
-	args += nArgs; \
-	luasrc_pcall(L, args, nresults, 0); \
-  } \
-  else \
-    lua_pop(L, 1);
+      luasrc_endcall(L, (nArgs) + 1, nresults); \
+    } \
+    else \
+      luasrc_pushnils(L, nresults); \
+  }
 
 #define BEGIN_LUA_CALL_TRIGGER_METHOD(functionName) \
-  lua_getref(L, m_nTableReference); \
-  lua_getfield(L, -1, functionName); \
-  lua_remove(L, -2); \
-  if (lua_isfunction(L, -1)) { \
-    int args = 0; \
-	lua_pushentity(L, this); \
-	++args;
+  if (luasrc_canhook()) { \
+    if (luasrc_beginmethod(L, m_nTableReference, functionName)) { \
+      lua_pushentity(L, this);
 
 #define END_LUA_CALL_TRIGGER_METHOD(nArgs, nresults) \
-	args += nArgs; \
-	luasrc_pcall(L, args, nresults, 0); \
-  } \
-  else \
-    lua_pop(L, 1);
+      luasrc_endcall(L, (nArgs) + 1, nresults); \
+    } \
+    else \
+      luasrc_pushnils(L, nresults); \
+  }
 
 #define BEGIN_LUA_CALL_PANEL_METHOD(functionName) \
   if (m_nTableReference >= 0) { \
@@ -154,16 +152,14 @@
       lua_pop(m_lua_State, 1); \
   }
 
+// The RETURN_LUA_ macros take one result off the stack and return it from the
+// calling function if it has the right type. Anything else is ignored.
 #define RETURN_LUA_NONE() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isboolean(L, -1)) { \
-	  bool res = (bool)luaL_checkboolean(L, -1); \
-	  lua_pop(L, 1); \
-	  if (!res) \
-	    return; \
-	} \
-    else \
-	  lua_pop(L, 1); \
+  if (luasrc_canhook()) { \
+    bool bStop = lua_isboolean(L, -1) && !lua_toboolean(L, -1); \
+    lua_pop(L, 1); \
+    if (bStop) \
+      return; \
   }
 
 #define RETURN_LUA_PANEL_NONE() \
@@ -178,16 +174,18 @@
 	  lua_pop(m_lua_State, 1); \
   }
 
-#define RETURN_LUA_BOOLEAN() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isboolean(L, -1)) { \
-	  bool res = (bool)luaL_checkboolean(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
+#define RETURN_LUA_VALUE_IF(condition, type, value) \
+  if (luasrc_canhook()) { \
+    if (condition) { \
+      type res = value; \
+      lua_pop(L, 1); \
+      return res; \
+    } \
+    lua_pop(L, 1); \
   }
+
+#define RETURN_LUA_BOOLEAN() \
+  RETURN_LUA_VALUE_IF(lua_isboolean(L, -1), bool, lua_toboolean(L, -1) != 0)
 
 #define RETURN_LUA_PANEL_BOOLEAN() \
   if (lua_gettop(m_lua_State) == 1) { \
@@ -201,103 +199,35 @@
   }
 
 #define RETURN_LUA_NUMBER() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isnumber(L, -1)) { \
-	  float res = luaL_checknumber(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
-  }
+  RETURN_LUA_VALUE_IF(lua_isnumber(L, -1), float, lua_tonumber(L, -1))
 
 #define RETURN_LUA_INTEGER() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isnumber(L, -1)) { \
-	  int res = luaL_checkint(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
-  }
+  RETURN_LUA_VALUE_IF(lua_isnumber(L, -1), int, lua_tointeger(L, -1))
 
 #define RETURN_LUA_ACTIVITY() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isnumber(L, -1)) { \
-	  int res = luaL_checkint(L, -1); \
-	  lua_pop(L, 1); \
-	  return (Activity)res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
-  }
+  RETURN_LUA_VALUE_IF(lua_isnumber(L, -1), Activity, (Activity)lua_tointeger(L, -1))
 
 #define RETURN_LUA_STRING() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isstring(L, -1)) { \
-	  const char *res = luaL_checkstring(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
-  }
-
-#define RETURN_LUA_WEAPON() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isuserdata(L, -1) && luaL_checkudata(L, -1, "CBaseCombatWeapon")) { \
-	  CBaseCombatWeapon *res = luaL_checkweapon(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
-  }
-
-#define RETURN_LUA_ENTITY() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isuserdata(L, -1) && luaL_checkudata(L, -1, "CBaseEntity")) { \
-	  CBaseEntity *res = luaL_checkentity(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
-  }
-
-#define RETURN_LUA_PLAYER() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isuserdata(L, -1) && luaL_checkudata(L, -1, "CBasePlayer")) { \
-	  CBasePlayer *res = luaL_checkplayer(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
-  }
+  RETURN_LUA_VALUE_IF(lua_isstring(L, -1), const char *, luasrc_tempstring(L, -1))
 
 #define RETURN_LUA_VECTOR() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isuserdata(L, -1) && luaL_checkudata(L, -1, "Vector")) { \
-	  Vector res = luaL_checkvector(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
-  }
+  RETURN_LUA_VALUE_IF(luasrc_isudata(L, -1, "Vector"), Vector, luaL_checkvector(L, -1))
 
 #define RETURN_LUA_ANGLE() \
-  if (lua_gettop(L) == 1) { \
-    if (lua_isuserdata(L, -1) && luaL_checkudata(L, -1, "QAngle")) { \
-	  QAngle res = luaL_checkangle(L, -1); \
-	  lua_pop(L, 1); \
-	  return res; \
-	} \
-    else \
-	  lua_pop(L, 1); \
+  RETURN_LUA_VALUE_IF(luasrc_isudata(L, -1, "QAngle"), QAngle, luaL_checkangle(L, -1))
+
+// the entity macros need lbaseentity_shared.h. A NULL or removed entity is ignored.
+#define RETURN_LUA_ENTITY_CLASS(CLASS) \
+  if (luasrc_canhook()) { \
+    CLASS *res = dynamic_cast<CLASS *>(lua_toentity(L, -1)); \
+    lua_pop(L, 1); \
+    if (res) \
+      return res; \
   }
+
+#define RETURN_LUA_ENTITY() RETURN_LUA_ENTITY_CLASS(CBaseEntity)
+#define RETURN_LUA_WEAPON() RETURN_LUA_ENTITY_CLASS(CBaseCombatWeapon)
+#define RETURN_LUA_PLAYER() RETURN_LUA_ENTITY_CLASS(CBasePlayer)
 
 extern ConVar gamemode;
 
@@ -340,5 +270,9 @@ void       luasrc_LoadWeapons (const char *path = 0);
 
 bool       luasrc_LoadGamemode (const char *gamemode);
 bool       luasrc_SetGamemode (const char *gamemode);
+// runs the game scripts of this side and loads the gamemode, after luasrc_init
+void       luasrc_loadgame (void);
+// for dbg.Warning: a repeated message is only logged a few times
+void       luasrc_logwarning (lua_State *L, const char *message);
 
 #endif // LUAMANAGER_H

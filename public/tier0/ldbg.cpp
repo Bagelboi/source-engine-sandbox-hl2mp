@@ -10,6 +10,7 @@
 #include "cbase.h"
 #include "lua.hpp"
 #include "luasrclib.h"
+#include "luamanager.h"
 #include "lColor.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -41,6 +42,7 @@ static int luasrc_DMsg (lua_State *L) {
 
 static int luasrc_Warning (lua_State *L) {
   Warning("%s", luaL_checkstring(L, 1));
+  luasrc_logwarning(L, luaL_checkstring(L, 1));
   return 0;
 }
 

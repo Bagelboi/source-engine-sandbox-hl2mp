@@ -48,12 +48,16 @@ static const luaL_Reg luasrclibs[] = {
   {LUA_RECIPIENTFILTERLIBNAME, luaopen_CRecipientFilter},
   {LUA_PASFILTERLIBNAME, luaopen_CPASFilter},
   {LUA_UTILLIBNAME, luaopen_UTIL_shared},
+  {LUA_TAKEDAMAGEINFOLIBNAME, luaopen_CTakeDamageInfo},
+#ifdef CLIENT_DLL
+  {LUA_FONTFLAGLIBNAME, luaopen_FONTFLAG},
+#endif
 #ifndef CLIENT_DLL
+  {LUA_HL2MPPLAYERLIBNAME, luaopen_CHL2MP_Player},
   {LUA_FILESYSTEMLIBNAME, luaopen_filesystem},
   {LUA_INETWORKSTRINGTABLELIBNAME, luaopen_INetworkStringTable},
   {LUA_NETWORKSTRINGTABLELIBNAME, luaopen_networkstringtable},
   {LUA_BASEANIMATINGLIBNAME, luaopen_CBaseAnimating},
-  {LUA_TAKEDAMAGEINFOLIBNAME, luaopen_CTakeDamageInfo},
   {LUA_ENTLISTLIBNAME, luaopen_gEntList},
   {LUA_UTILLIBNAME, luaopen_UTIL},
 #endif

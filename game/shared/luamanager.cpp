@@ -33,10 +33,8 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#ifdef HL2SB_LUA_FULL
 ConVar gamemode( "gamemode", "sandbox", FCVAR_ARCHIVE | FCVAR_REPLICATED );
-static char contentSearchPath[MAX_PATH];
-#endif // HL2SB_LUA_FULL
+static char contentSearchPath[MAX_PATH];	// of the active gamemode, absolute
 
 // LuaBitOp (lua-5.1.5/src/LuaBitOp-1.0.2/bit.c)
 extern "C" int luaopen_bit (lua_State *L);
@@ -88,12 +86,59 @@ void luasrc_log (lua_State *L, const char *format, ...) {
   lualog_Write(luasrc_logtag(L), text);
 }
 
+// A hook or method that fails on every call must not fill the console and the
+// log: each message from such a call is reported this many times.
+#define LUA_MAX_REPEATS		3
+#define LUA_MAX_MESSAGES	64
+
+static unsigned int s_MessageHashes[ LUA_MAX_MESSAGES ];
+static int s_MessageCounts[ LUA_MAX_MESSAGES ];
+static int s_nNextMessage;
+static bool s_bLimitRepeats;	// set while in luasrc_pcall
+static bool s_bSuppress;		// the current error has been reported often enough
+
+static void luasrc_resetrepeats (void) {
+  memset(s_MessageCounts, 0, sizeof( s_MessageCounts ));
+  s_nNextMessage = 0;
+}
+
+// how often the message has been seen, including this time
+static int luasrc_countmessage (const char *message) {
+  unsigned int hash = 2166136261u;
+  for (const char *p = message; *p; p++)
+    hash = (hash ^ (unsigned char)*p) * 16777619u;
+  for (int i = 0; i < LUA_MAX_MESSAGES; i++) {
+    if (s_MessageCounts[i] && s_MessageHashes[i] == hash)
+      return ++s_MessageCounts[i];
+  }
+  int i = s_nNextMessage;
+  s_nNextMessage = (s_nNextMessage + 1) % LUA_MAX_MESSAGES;
+  s_MessageHashes[i] = hash;
+  s_MessageCounts[i] = 1;
+  return 1;
+}
+
+// scripts and hook.lua report through dbg.Warning, record those too
+void luasrc_logwarning (lua_State *L, const char *message) {
+  int count = luasrc_countmessage(message);
+  if (count <= LUA_MAX_REPEATS)
+    luasrc_log(L, "warning: %s%s", message, count == LUA_MAX_REPEATS ? " (further repeats are not logged)" : "");
+}
+
 // Message handler for protected calls: records the error with a traceback and
 // hands the error object on unchanged.
 static int luasrc_traceback (lua_State *L) {
   char text[4096];
   const char *message = lua_tostring(L, 1);
   Q_snprintf(text, sizeof( text ), "error: %s", message ? message : "(error object is not a string)");
+  int count = s_bLimitRepeats ? luasrc_countmessage(text) : 1;
+  s_bSuppress = count > LUA_MAX_REPEATS;
+  if (s_bSuppress) {
+    lua_settop(L, 1);
+    return 1;
+  }
+  if (count == LUA_MAX_REPEATS)
+    Q_strncat(text, " (further repeats are not logged)", sizeof( text ), COPY_ALL_CHARACTERS);
   lua_Debug ar;
   for (int level = 1; level < 24 && lua_getstack(L, level, &ar); level++) {
     lua_getinfo(L, "Snl", &ar);
@@ -237,7 +282,7 @@ static void luasrc_restrictentities (lua_State *L) {
   static const char *prefixes[] = { "Get", "Is", "Has", "Eye", "World", "Local", NULL };
   static const char *entityNames[] = { "entindex", "BlocksLOS", "BloodColor", "BoundingRadius", "DidHit",
     "DidHitWorld", "DidHitNonWorldEntity", "EmitSound", "EmitAmbientSound", "StopSound", "PrecacheSound",
-    "PrecacheScriptSound", "InSameTeam", "ShouldCollide", NULL };
+    "PrecacheScriptSound", "InSameTeam", "ShouldCollide", "CalcView", NULL };
   static const char *metatables[] = { "CBaseEntity", "CBasePlayer", "CHL2MP_Player", "CBaseCombatWeapon", "CGameTrace" };
   for (int i = 0; i < (int)ARRAYSIZE( metatables ); i++) {
     lua_getfield(L, LUA_REGISTRYINDEX, metatables[i]);
@@ -484,6 +529,7 @@ void luasrc_init (void) {
 	  return;
   g_bLuaInitialized = true;
 
+  luasrc_resetrepeats();
   L = lua_open();
   luasrc_log(L, "state init (" LUA_RELEASE ")");
 
@@ -517,9 +563,13 @@ void luasrc_shutdown (void) {
 
   g_bLuaInitialized = false;
 
-#ifdef HL2SB_LUA_FULL
-  filesystem->RemoveSearchPath( contentSearchPath, "MOD" );
+  if ( contentSearchPath[0] )
+  {
+    filesystem->RemoveSearchPath( contentSearchPath, "MOD" );
+    contentSearchPath[0] = '\0';
+  }
 
+#ifdef HL2SB_LUA_FULL
 #ifndef CLIENT_DLL
   ResetTriggerFactoryDatabase();
 #endif
@@ -588,10 +638,111 @@ LUA_API void luasrc_dofolder (lua_State *L, const char *path)
 }
 
 LUA_API int luasrc_pcall (lua_State *L, int nargs, int nresults, int errfunc) {
+  bool bLimitRepeats = s_bLimitRepeats;
+  s_bLimitRepeats = true;
+  s_bSuppress = false;
   int iError = errfunc ? lua_pcall(L, nargs, nresults, errfunc) : luasrc_docall(L, nargs, nresults);
-  if (iError != 0)
-	luasrc_reporterror(L, iError);
+  s_bLimitRepeats = bLimitRepeats;
+  if (iError != 0) {
+    if (s_bSuppress)
+      lua_pop(L, 1);
+    else
+      luasrc_reporterror(L, iError);
+  }
+  s_bSuppress = false;
   return iError;
+}
+
+bool luasrc_canhook (void) {
+  // some hooks can be reached from bone setup and other worker threads
+  return g_bLuaInitialized && ThreadInMainThread();
+}
+
+// globals are read raw, so no script code runs outside a protected call
+static void luasrc_getglobalraw (lua_State *L, const char *name) {
+  lua_pushstring(L, name);
+  lua_rawget(L, LUA_GLOBALSINDEX);
+}
+
+void luasrc_pushnils (lua_State *L, int n) {
+  for (int i = 0; i < n; i++)
+    lua_pushnil(L);
+}
+
+bool luasrc_beginhook (lua_State *L, const char *name) {
+  if (!lua_checkstack(L, 32))
+    return false;
+  luasrc_getglobalraw(L, "hook");
+  if (!lua_istable(L, -1)) {
+    lua_pop(L, 1);
+    return false;
+  }
+  lua_pushliteral(L, "call");
+  lua_rawget(L, -2);
+  if (!lua_isfunction(L, -1)) {
+    lua_pop(L, 2);
+    return false;
+  }
+  lua_remove(L, -2);
+  lua_pushstring(L, name);
+  luasrc_getglobalraw(L, "_GAMEMODE");
+  return true;
+}
+
+bool luasrc_beginmethod (lua_State *L, int ref, const char *name) {
+  if (ref < 0 || !lua_checkstack(L, 32))
+    return false;
+  lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+  if (!lua_istable(L, -1)) {
+    lua_pop(L, 1);
+    return false;
+  }
+  lua_pushstring(L, name);
+  lua_rawget(L, -2);
+  lua_remove(L, -2);
+  if (!lua_isfunction(L, -1)) {
+    lua_pop(L, 1);
+    return false;
+  }
+  return true;
+}
+
+void luasrc_endcall (lua_State *L, int nargs, int nresults) {
+  if (luasrc_pcall(L, nargs, nresults, 0) != 0)
+    luasrc_pushnils(L, nresults);
+}
+
+bool luasrc_isudata (lua_State *L, int idx, const char *tname) {
+  if (lua_type(L, idx) != LUA_TUSERDATA || !lua_getmetatable(L, idx))
+    return false;
+  lua_getfield(L, LUA_REGISTRYINDEX, tname);
+  bool bSame = lua_rawequal(L, -1, -2) != 0;
+  lua_pop(L, 2);
+  return bSame;
+}
+
+const char *luasrc_tempstring (lua_State *L, int idx) {
+  static char buffers[4][1024];
+  static int next;
+  next = (next + 1) % 4;
+  const char *value = lua_tostring(L, idx);
+  Q_strncpy(buffers[next], value ? value : "", sizeof( buffers[next] ));
+  return buffers[next];
+}
+
+bool luasrc_gamemodehas (const char *name) {
+  if (!luasrc_canhook() || !lua_checkstack(L, 4))
+    return false;
+  int top = lua_gettop(L);
+  bool bFound = false;
+  luasrc_getglobalraw(L, "_GAMEMODE");
+  if (lua_istable(L, -1)) {
+    lua_pushstring(L, name);
+    lua_rawget(L, -2);
+    bFound = lua_isfunction(L, -1);
+  }
+  lua_settop(L, top);
+  return bFound;
 }
 
 LUA_API void luasrc_print(lua_State *L, int narg) {
@@ -797,15 +948,27 @@ void luasrc_LoadWeapons (const char *path)
 	}
 	g_pFullFileSystem->FindClose( fh );
 }
+#endif // HL2SB_LUA_FULL
+
+// gamemode names become part of file paths, and a client takes the value of the
+// gamemode cvar from the server
+static bool luasrc_validgamemodename (const char *name) {
+  if (!name[0] || Q_strlen(name) > 64)
+    return false;
+  for (const char *p = name; *p; p++) {
+    if (!V_isalnum(*p) && *p != '_' && *p != '-')
+      return false;
+  }
+  return true;
+}
 
 bool luasrc_LoadGamemode (const char *gamemode) {
-  lua_newtable(L);
-  lua_pushstring(L, "__folder");
+  if (!luasrc_validgamemodename(gamemode)) {
+    Warning( "ERROR: Invalid gamemode name!\n" );
+    return false;
+  }
   char gamemodepath[MAX_PATH];
   Q_snprintf( gamemodepath, sizeof( gamemodepath ), "gamemodes\\%s", gamemode );
-  lua_pushstring(L, gamemodepath);
-  lua_settable(L, -3);
-  lua_setglobal(L, "GM");
   char filename[MAX_PATH];
   char fullpath[MAX_PATH];
 #ifdef CLIENT_DLL
@@ -813,78 +976,106 @@ bool luasrc_LoadGamemode (const char *gamemode) {
 #else
   Q_snprintf( filename, sizeof( filename ), "%s\\gamemode\\init.lua", gamemodepath );
 #endif
-  if ( filesystem->FileExists( filename, "MOD" ) )
+  if ( !filesystem->FileExists( filename, "MOD" ) )
   {
-    filesystem->RelativePathToFullPath( filename, "MOD", fullpath, sizeof( fullpath ) );
-	if (luasrc_dofile(L, fullpath) == 0) {
-	  lua_getglobal(L, "gamemode");
-	  lua_getfield(L, -1, "register");
-	  lua_remove(L, -2);
-	  lua_getglobal(L, "GM");
-	  lua_pushstring(L, gamemode);
-	  lua_getfield(L, -2, "__base");
-	  if (lua_isnoneornil(L, -1) && Q_strcmp(gamemode, LUA_BASE_GAMEMODE) != 0) {
-	    lua_pop(L, 1);
-		lua_pushstring(L, LUA_BASE_GAMEMODE);
-	  }
-	  luasrc_pcall(L, 3, 0, 0);
-	  lua_pushnil(L);
-	  lua_setglobal(L, "GM");
-	  return true;
-	}
-	else
-	{
-	  lua_pushnil(L);
-	  lua_setglobal(L, "GM");
-	  Warning( "ERROR: Attempted to load an invalid gamemode!\n" );
-	  return false;
-	}
-  }
-  else
-  {
-    lua_pushnil(L);
-	lua_setglobal(L, "GM");
-	Warning( "ERROR: Attempted to load an invalid gamemode!\n" );
+    Warning( "ERROR: Attempted to load an invalid gamemode!\n" );
     return false;
   }
+  lua_newtable(L);
+  lua_pushstring(L, gamemodepath);
+  lua_setfield(L, -2, "__folder");
+  lua_setglobal(L, "GM");
+  filesystem->RelativePathToFullPath( filename, "MOD", fullpath, sizeof( fullpath ) );
+  bool bLoaded = false;
+  if (luasrc_dofile(L, fullpath) == 0) {
+    int top = lua_gettop(L);
+    lua_getglobal(L, "gamemode");
+    if (lua_istable(L, -1)) {
+      lua_getfield(L, -1, "register");
+      lua_getglobal(L, "GM");
+      if (lua_isfunction(L, -2) && lua_istable(L, -1)) {
+        lua_pushstring(L, gamemode);
+        lua_getfield(L, -2, "__base");
+        if (lua_isnoneornil(L, -1) && Q_strcmp(gamemode, LUA_BASE_GAMEMODE) != 0) {
+          lua_pop(L, 1);
+          lua_pushstring(L, LUA_BASE_GAMEMODE);
+        }
+        bLoaded = luasrc_pcall(L, 3, 0, 0) == 0;
+      }
+    }
+    lua_settop(L, top);
+  }
+  else
+    Warning( "ERROR: Attempted to load an invalid gamemode!\n" );
+  lua_pushnil(L);
+  lua_setglobal(L, "GM");
+  return bLoaded;
 }
 
 bool luasrc_SetGamemode (const char *gamemode) {
+  if (!luasrc_validgamemodename(gamemode))
+    return false;
+  int top = lua_gettop(L);
   lua_getglobal(L, "gamemode");
-  if (lua_istable(L, -1)) {
+  if (lua_istable(L, -1))
     lua_getfield(L, -1, "get");
-	if (lua_isfunction(L, -1)) {
-	  lua_remove(L, -2);
-	  lua_pushstring(L, gamemode);
-	  luasrc_pcall(L, 1, 1, 0);
-	  lua_setglobal(L, "_GAMEMODE");
-	  Q_snprintf( contentSearchPath, sizeof( contentSearchPath ), "gamemodes\\%s\\content", gamemode );
-	  filesystem->AddSearchPath( contentSearchPath, "MOD" );
-	  char loadPath[MAX_PATH];
-	  Q_snprintf( loadPath, sizeof( loadPath ), "%s\\", contentSearchPath );
-	  luasrc_LoadWeapons( loadPath );
-	  luasrc_LoadEntities( loadPath );
-	  // luasrc_LoadEffects( loadPath );
-	  BEGIN_LUA_CALL_HOOK("Initialize");
-	  END_LUA_CALL_HOOK(0,0);
-	  return true;
-	}
-	else
-	{
-	  lua_pop(L, 2);
-	  Warning( "ERROR: Failed to set gamemode!\n" );
-	  return false;
-	}
+  if (!lua_isfunction(L, -1)) {
+    lua_settop(L, top);
+    Warning( "ERROR: Failed to load gamemode module!\n" );
+    return false;
   }
-  else
-  {
-    lua_pop(L, 1);
-	Warning( "ERROR: Failed to load gamemode module!\n" );
-	return false;
+  lua_pushstring(L, gamemode);
+  if (luasrc_pcall(L, 1, 1, 0) != 0 || !lua_istable(L, -1)) {
+    lua_settop(L, top);
+    Warning( "ERROR: Failed to set gamemode!\n" );
+    return false;
   }
+  lua_setglobal(L, "_GAMEMODE");
+  lua_settop(L, top);
+
+#ifdef CLIENT_DLL
+  const char *gamePath = engine->GetGameDirectory();
+#else
+  char gamePath[MAX_PATH];
+  engine->GetGameDir( gamePath, sizeof( gamePath ) );
+#endif
+  // the filesystem would take a relative path from the working directory
+  Q_snprintf( contentSearchPath, sizeof( contentSearchPath ), "%s\\gamemodes\\%s\\content", gamePath, gamemode );
+  filesystem->AddSearchPath( contentSearchPath, "MOD" );
+#ifdef HL2SB_LUA_FULL
+  char loadPath[MAX_PATH];
+  Q_snprintf( loadPath, sizeof( loadPath ), "gamemodes\\%s\\content\\", gamemode );
+  luasrc_LoadWeapons( loadPath );
+  luasrc_LoadEntities( loadPath );
+#endif // HL2SB_LUA_FULL
+
+  luasrc_log(L, "gamemode %s", gamemode);
+  BEGIN_LUA_CALL_HOOK("Initialize");
+  END_LUA_CALL_HOOK(0,0);
+  return true;
 }
 
+void luasrc_loadgame (void) {
+  luasrc_dofolder( L, LUA_PATH_EXTENSIONS );
+  luasrc_dofolder( L, LUA_PATH_MODULES );
+  luasrc_dofolder( L, LUA_PATH_GAME_SHARED );
+#ifdef CLIENT_DLL
+  luasrc_dofolder( L, LUA_PATH_GAME_CLIENT );
+#else
+  luasrc_dofolder( L, LUA_PATH_GAME_SERVER );
+#endif
+#ifdef HL2SB_LUA_FULL
+  luasrc_LoadWeapons();
+  luasrc_LoadEntities();
 #endif // HL2SB_LUA_FULL
+
+  // the base gamemode first, the others inherit from it
+  luasrc_LoadGamemode( LUA_BASE_GAMEMODE );
+  const char *name = gamemode.GetString();
+  if (Q_stricmp( name, LUA_BASE_GAMEMODE ) && !luasrc_LoadGamemode( name ))
+    name = LUA_BASE_GAMEMODE;
+  luasrc_SetGamemode( name );
+}
 
 #ifdef LUA_SDK
 #ifdef CLIENT_DLL

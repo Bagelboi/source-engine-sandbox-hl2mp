@@ -485,6 +485,25 @@ public:
 	virtual void GetPlayerTextColor(int entindex, int color[3])
 	{
 		color[0] = color[1] = color[2] = 128;
+
+#if defined ( LUA_SDK )
+		if ( luasrc_canhook() )
+		{
+			BEGIN_LUA_CALL_HOOK( "GetPlayerTextColor" );
+				lua_pushinteger( L, entindex );
+				lua_pushinteger( L, color[0] );
+				lua_pushinteger( L, color[1] );
+				lua_pushinteger( L, color[2] );
+			END_LUA_CALL_HOOK( 4, 3 );
+
+			for ( int i = 0; i < 3; i++ )
+			{
+				if ( lua_isnumber( L, i - 3 ) )
+					color[i] = (int)lua_tointeger( L, i - 3 );
+			}
+			lua_pop( L, 3 );
+		}
+#endif
 	}
 
 	virtual void UpdateCursorState()
@@ -493,6 +512,13 @@ public:
 
 	virtual bool			CanShowSpeakerLabels()
 	{
+#if defined ( LUA_SDK )
+		BEGIN_LUA_CALL_HOOK( "CanShowSpeakerLabels" );
+		END_LUA_CALL_HOOK( 0, 1 );
+
+		RETURN_LUA_BOOLEAN();
+#endif
+
 		return true;
 	}
 };
@@ -1591,8 +1617,11 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 	luasrc_init();
 	luasrc_log( L, "map %s", pMapName );
 
-	luasrc_dofolder( L, LUA_PATH_GAME_SHARED );
-	luasrc_dofolder( L, LUA_PATH_GAME_CLIENT );
+	luasrc_loadgame();
+
+	BEGIN_LUA_CALL_HOOK( "LevelInitPreEntity" );
+		lua_pushstring( L, pMapName );
+	END_LUA_CALL_HOOK( 1, 0 );
 #endif
 
 	input->LevelInit();
@@ -1666,6 +1695,11 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 //-----------------------------------------------------------------------------
 void CHLClient::LevelInitPostEntity( )
 {
+#if defined ( LUA_SDK )
+	BEGIN_LUA_CALL_HOOK( "LevelInitPostEntity" );
+	END_LUA_CALL_HOOK( 0, 0 );
+#endif
+
 	IGameSystem::LevelInitPostEntityAllSystems();
 	C_PhysPropClientside::RecreateAll();
 	internalCenterPrint->Clear();
@@ -1705,6 +1739,11 @@ void CHLClient::LevelShutdown( void )
 		return;
 
 	g_bLevelInitialized = false;
+
+#if defined ( LUA_SDK )
+	BEGIN_LUA_CALL_HOOK( "LevelShutdown" );
+	END_LUA_CALL_HOOK( 0, 0 );
+#endif
 
 	// Disable abs recomputations when everything is shutting down
 	CBaseEntity::EnableAbsRecomputations( false );

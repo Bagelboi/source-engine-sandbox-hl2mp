@@ -13,6 +13,10 @@
 #include "lshareddefs.h"
 #include "lbaseentity_shared.h"
 #include "mathlib/lvector.h"
+#ifdef CLIENT_DLL
+#include <vgui/ISurface.h>
+#include "luasrclib.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -123,3 +127,26 @@ LUA_API void lua_toemitsound (lua_State *L, int idx, EmitSound_t &ep) {
   lua_pop(L, 1);
 }
 
+
+#ifdef CLIENT_DLL
+// Only the constants. The surface library itself is not ported yet, but the
+// sandbox gamemode reads these while its client script loads.
+LUALIB_API int luaopen_FONTFLAG (lua_State *L) {
+  BEGIN_LUA_SET_ENUM_LIB(L, LUA_FONTFLAGLIBNAME);
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_NONE, "NONE");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_ITALIC, "ITALIC");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_UNDERLINE, "UNDERLINE");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_STRIKEOUT, "STRIKEOUT");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_SYMBOL, "SYMBOL");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_ANTIALIAS, "ANTIALIAS");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_GAUSSIANBLUR, "GAUSSIANBLUR");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_ROTARY, "ROTARY");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_DROPSHADOW, "DROPSHADOW");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_ADDITIVE, "ADDITIVE");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_OUTLINE, "OUTLINE");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_CUSTOM, "CUSTOM");
+    lua_pushenum(L, vgui::ISurface::FONTFLAG_BITMAP, "BITMAP");
+  END_LUA_SET_ENUM_LIB(L);
+  return 0;
+}
+#endif
