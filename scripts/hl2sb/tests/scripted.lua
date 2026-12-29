@@ -17,7 +17,8 @@ T.ok("prop_example", "spawned by ent_create with the model its script sets", fun
 end)
 T.ok("example_entity", "a new script loads, its methods and physics object work", function()
   local e = create("sent_example", Vector(0, 0, 100))
-  LUATEST_BALL = e
+  -- held in the air: falling on the player again and again, it could kill them
+  e:VPhysicsGetObject():EnableMotion(false)
   return e.touches == 0 and e.physics ~= nil and e:GetModelName() == "models/props_junk/watermelon01.mdl", e:GetModelName()
 end)
 T.ok("addon_entity", "an entity from an addon folder", function()
