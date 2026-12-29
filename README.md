@@ -34,7 +34,7 @@ Multiplayer has not been tested.
 
 | What | Where to get it | Needed? |
 |---|---|---|
-| Half-Life 2 and HL2: Deathmatch files | Your own copy of *Half-Life 2: Deathmatch* on Steam. Its folder holds both `hl2` and `hl2mp`. | Required |
+| HL2: Deathmatch (legacy beta) files | Your own copy of *Half-Life 2: Deathmatch* on Steam. Its folder holds both `hl2` and `hl2mp`. | Required |
 | HL2: Sandbox content (maps `sb_field` and `sb_wasteland`, base Lua, materials) | The `content` folder of [hl2sb-src-ai](https://github.com/Bagelboi/hl2sb-src-ai) | Required for the sandbox |
 | Garry's Mod 9 files, in a folder named `gmod9` | Your own copy | Optional: better tool models and footstep sounds |
 
