@@ -32,8 +32,75 @@ const char *CHL2MP_Player::GetPlayerModelSoundPrefix( void )
 	return g_ppszPlayerSoundPrefixNames[m_iPlayerSoundType];
 }
 
+#ifdef HL2SB
+//-----------------------------------------------------------------------------
+// The sandbox's steps depend on what is walked on. Where the Counter-Strike
+// sounds of the GMod 9 pack are installed (hl2sb/sound/sb_footsteps, see
+// scripts/hl2sb/install_gmod9_sounds.ps1) they are used, else HL2's.
+//-----------------------------------------------------------------------------
+#include "filesystem.h"
+
+char g_szSandboxStepSound[128];	// the last step, for tests
+
+static const struct
+{
+	const char *surface;	// as in "Concrete.StepLeft"
+	const char *file;
+	int count;
+}
+s_SandboxSteps[] =
+{
+	{ "Default", "concrete", 4 }, { "Concrete", "concrete", 4 }, { "SolidMetal", "metal", 4 },
+	{ "Metal_Box", "metal", 4 }, { "MetalGrate", "metalgrate", 4 }, { "MetalVent", "duct", 4 },
+	{ "ChainLink", "chainlink", 4 }, { "Dirt", "dirt", 4 }, { "Mud", "mud", 4 },
+	{ "SlipperySlime", "slosh", 4 }, { "Grass", "grass", 4 }, { "Tile", "tile", 4 },
+	{ "Wood", "wood", 4 }, { "Wood_Box", "wood", 4 }, { "Wood_Crate", "wood", 4 },
+	{ "Wood_Panel", "woodpanel", 4 }, { "Water", "slosh", 4 }, { "Wade", "wade", 4 },
+	{ "Ladder", "ladder", 4 }, { "Gravel", "gravel", 4 }, { "Sand", "sand", 4 }, { "Snow", "snow", 6 },
+};
+
+// the file for a step sound of a surface, if the pack has one
+static bool SandboxStepFile( const char *pSound, int side, char *pOut, int nSize )
+{
+	const char *dot = Q_strstr( pSound, "." );
+	if ( !dot || ( Q_stricmp( dot, ".StepLeft" ) && Q_stricmp( dot, ".StepRight" ) ) )
+		return false;
+	int length = dot - pSound;
+	for ( int i = 0; i < ARRAYSIZE( s_SandboxSteps ); i++ )
+	{
+		if ( (int)Q_strlen( s_SandboxSteps[i].surface ) != length || Q_strnicmp( s_SandboxSteps[i].surface, pSound, length ) )
+			continue;
+		// odd numbers are one foot, even ones the other
+		int n = 1 + side + 2 * RandomInt( 0, s_SandboxSteps[i].count / 2 - 1 );
+		Q_snprintf( pOut, nSize, "sound/sb_footsteps/%s%d.wav", s_SandboxSteps[i].file, n );
+		if ( !filesystem->FileExists( pOut, "GAME" ) )
+			return false;
+		Q_snprintf( pOut, nSize, "sb_footsteps/%s%d.wav", s_SandboxSteps[i].file, n );
+		return true;
+	}
+	return false;
+}
+
+static void SandboxPrecacheSteps()
+{
+	for ( int i = 0; i < ARRAYSIZE( s_SandboxSteps ); i++ )
+	{
+		for ( int n = 1; n <= s_SandboxSteps[i].count; n++ )
+		{
+			char path[128];
+			Q_snprintf( path, sizeof( path ), "sound/sb_footsteps/%s%d.wav", s_SandboxSteps[i].file, n );
+			if ( filesystem->FileExists( path, "GAME" ) )
+				CBaseEntity::PrecacheSound( path + 6 );
+		}
+	}
+}
+#endif
+
 void CHL2MP_Player::PrecacheFootStepSounds( void )
 {
+#ifdef HL2SB
+	SandboxPrecacheSteps();
+#endif
 	int iFootstepSounds = ARRAYSIZE( g_ppszPlayerSoundPrefixNames );
 	int i;
 
@@ -77,6 +144,51 @@ void CHL2MP_Player::PlayStepSound( Vector &vecOrigin, surfacedata_t *psurface, f
 	// during prediction play footstep sounds only once
 	if ( !prediction->IsFirstTimePredicted() )
 		return;
+#endif
+
+#ifdef HL2SB
+	{
+		// as CBasePlayer does, with the pack's sounds where there are some
+		if ( !psurface )
+			return;
+		int nSide = m_Local.m_nStepside;
+		unsigned short name = nSide ? psurface->sounds.stepleft : psurface->sounds.stepright;
+		if ( !name )
+			return;
+		m_Local.m_nStepside = !nSide;
+
+		const char *pSurfaceSound = physprops->GetString( name );
+		CSoundParameters surfaceParams;
+		char szFile[128];
+		if ( SandboxStepFile( pSurfaceSound, nSide, szFile, sizeof( szFile ) ) )
+		{
+			surfaceParams.soundlevel = SNDLVL_NORM;
+			surfaceParams.pitch = PITCH_NORM;
+			Q_strncpy( surfaceParams.soundname, szFile, sizeof( surfaceParams.soundname ) );
+		}
+		else if ( !GetParametersForSound( pSurfaceSound, surfaceParams, NULL ) )
+		{
+			return;
+		}
+		Q_strncpy( g_szSandboxStepSound, surfaceParams.soundname, sizeof( g_szSandboxStepSound ) );
+
+		CRecipientFilter recipients;
+		recipients.AddRecipientsByPAS( vecOrigin );
+#ifndef CLIENT_DLL
+		if ( gpGlobals->maxClients > 1 )
+			recipients.RemoveRecipientsByPVS( vecOrigin );
+#endif
+		EmitSound_t step;
+		step.m_nChannel = CHAN_BODY;
+		step.m_pSoundName = surfaceParams.soundname;
+		step.m_flVolume = fvol;
+		step.m_SoundLevel = surfaceParams.soundlevel;
+		step.m_nFlags = 0;
+		step.m_nPitch = surfaceParams.pitch;
+		step.m_pOrigin = &vecOrigin;
+		EmitSound( recipients, entindex(), step );
+		return;
+	}
 #endif
 
 	if ( GetFlags() & FL_DUCKING )
