@@ -62,8 +62,8 @@ SBLists.ragdoll = props {
   { "alyx",     "Alyx",             "alyx" },
   { "barney",   "Barney",           "barney" },
   { "kleiner",  "Kleiner",          "kleiner" },
-  -- the rest of Half-Life 2's people. Left out: the monk, Odessa and most
-  -- medics, which crash the game when drawn
+  -- the rest of Half-Life 2's people. Left out: medic female_01, whose file in
+  -- the mod is another model's and does not match its vertices
   { "citizen_m1", "Citizen M1", "humans/group01/male_01" },
   { "citizen_m2", "Citizen M2", "humans/group01/male_02" },
   { "citizen_m3", "Citizen M3", "humans/group01/male_03" },
@@ -107,9 +107,20 @@ SBLists.ragdoll = props {
   { "rebel_f6", "Rebel F6", "humans/group03/female_06" },
   { "rebel_f7", "Rebel F7", "humans/group03/female_07" },
   { "medic_m1", "Medic M1", "humans/group03m/male_01" },
+  { "medic_m2", "Medic M2", "humans/group03m/male_02" },
+  { "medic_m3", "Medic M3", "humans/group03m/male_03" },
+  { "medic_m4", "Medic M4", "humans/group03m/male_04" },
+  { "medic_m5", "Medic M5", "humans/group03m/male_05" },
+  { "medic_m6", "Medic M6", "humans/group03m/male_06" },
+  { "medic_m7", "Medic M7", "humans/group03m/male_07" },
+  { "medic_m8", "Medic M8", "humans/group03m/male_08" },
+  { "medic_m9", "Medic M9", "humans/group03m/male_09" },
+  { "medic_f2", "Medic F2", "humans/group03m/female_02" },
   { "medic_f4", "Medic F4", "humans/group03m/female_04" },
   { "medic_f6", "Medic F6", "humans/group03m/female_06" },
   { "medic_f7", "Medic F7", "humans/group03m/female_07" },
+  { "monk", "Father Grigori", "monk" },
+  { "odessa", "Odessa Cubbage", "odessa" },
   { "eli", "Eli", "eli" },
   { "mossman", "Mossman", "mossman" },
   { "breen", "Breen", "breen" },

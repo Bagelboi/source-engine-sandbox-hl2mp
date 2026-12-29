@@ -72,7 +72,7 @@ T.ok("load_limit", "a load stays within the limits", function()
   SB.Load(ply, "luatest")
   local n = 0
   for _, r in ipairs(SB.Records) do if r.t == "obj" then n = n + 1 end end
-  var:SetValue("200")
+  var:SetValue("500")
   SB.Cleanup()
   return n == 1, n
 end)
