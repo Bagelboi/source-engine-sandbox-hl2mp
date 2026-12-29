@@ -10,6 +10,7 @@ include( "undo.lua" )
 include( "request.lua" )
 include( "spawn.lua" )
 include( "constraints.lua" )
+include( "powered.lua" )
 include( "toolgun.lua" )
 include( "ghost.lua" )
 
@@ -23,6 +24,11 @@ local tSpawnPointClassnames = {
   "info_player_allies",
   "info_player_start"
 }
+
+-- hooks on "Think" (hoverballs, balloons, ghosts) are only called if the
+-- gamemode has the function
+function GM:Think()
+end
 
 function GM:AddLevelDesignerPlacedObject( pEntity )
   return false

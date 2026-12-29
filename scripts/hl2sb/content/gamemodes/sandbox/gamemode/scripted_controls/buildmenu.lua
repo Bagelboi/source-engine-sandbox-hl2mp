@@ -191,7 +191,10 @@ local function toolsTab( menu )
     y = y + 32
   end
   menu:Button( "Take the tool gun", x, y + 8, width, 32, function() Send( "give", "weapon_toolgun" ) end )
-  return x, y + 48, width
+  -- what a key would do, for those without one bound
+  for i, p in ipairs( tool.power or {} ) do
+    menu:Button( p[ 2 ], x, y + 8 + i * 32, width, 32, function() Send( "power", p[ 1 ] ) end )
+  end
 end
 TABS[ #TABS ].draw = toolsTab
 

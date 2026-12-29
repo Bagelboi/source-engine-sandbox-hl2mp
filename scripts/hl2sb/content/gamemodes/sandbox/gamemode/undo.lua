@@ -98,7 +98,8 @@ end
 
 local function kindof( r )
   if ( r.t == "obj" ) then return r.cat end
-  return "constraint"
+  local type_ = SB.LinkTypes and SB.LinkTypes[ r.kind ]
+  return type_ and type_.counts or "constraint"
 end
 
 -- true if the player may make one more of this kind

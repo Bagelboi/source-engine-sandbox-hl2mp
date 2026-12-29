@@ -23,7 +23,8 @@ local function show( i, model, pos, ang )
   if ( not g ) then
     local ent = SB.Precaching( function()
       _R.CBaseEntity.PrecacheModel( model )
-      return SB.Make( "prop_dynamic", pos, { model = model, solid = 0, rendermode = 1, renderamt = 120,
+      -- _override: plain prop_dynamic deletes itself for models with prop data
+      return SB.Make( "prop_dynamic_override", pos, { model = model, solid = 0, rendermode = 1, renderamt = 120,
                                              disableshadows = 1 }, ang )
     end )
     if ( not IsValid( ent ) ) then return end

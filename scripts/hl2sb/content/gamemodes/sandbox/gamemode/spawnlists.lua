@@ -105,9 +105,50 @@ SBLists.weapon = {
   { id = "weapon_slam",       name = "SLAM",     ammo = "slam",     count = 3 },
 }
 
+-- What the tools place. out: how far the model's middle sits from the surface.
+-- Wheels have axle: the model's own axis it turns about ("x" or "y"); the
+-- others stand with their top away from the surface.
+local function parts( list )
+  local out = {}
+  for i, v in ipairs( list ) do
+    out[ i ] = { id = v[ 1 ], name = v[ 2 ], model = "models/" .. v[ 3 ] .. ".mdl", out = v[ 4 ], axle = v[ 5 ] }
+  end
+  return out
+end
+SBLists.thruster = parts {
+  { "canister", "Canister", "props_junk/propanecanister001a", 11.5 },
+  { "paintcan", "Paint can", "props_junk/metal_paintcan001a", 7 },
+}
+SBLists.wheel = parts {
+  { "car",   "Car wheel",   "props_vehicles/carparts_wheel01a", 6, "y" },
+  { "tire",  "Tyre",        "props_vehicles/carparts_tire01a", 6, "y" },
+  { "small", "Small tyre",  "props_vehicles/tire001c_car", 5, "x" },
+  { "apc",   "APC wheel",   "props_vehicles/apc_tire001", 12, "x" },
+}
+SBLists.button = parts {
+  { "console", "Console box", "props_c17/consolebox05a", 1 },
+  { "jar",     "Jar",         "props_lab/jar01a", 8 },
+}
+SBLists.balloon = parts {
+  { "melon", "Melon", "props_junk/watermelon01", 24 },
+  { "jar",   "Jar",   "props_lab/jar01a", 24 },
+}
+SBLists.hoverball = parts {
+  { "melon", "Melon", "props_junk/watermelon01", 9 },
+  { "can",   "Can",   "props_junk/popcan01a", 4 },
+}
+SBLists.dynamite = parts {
+  { "canister", "Canister", "props_junk/propanecanister001a", 11.5 },
+  { "jar",      "Jar",      "props_lab/jar01a", 8 },
+}
+SBLists.light = parts {
+  { "jar", "Jar", "props_lab/jar01a", 8 },
+  { "can", "Can", "props_junk/popcan01a", 4 },
+}
+
 -- never offered as scripted entities or weapons (bases and internal ones)
 SBLists.hidden = {
-  prop_scripted = true, trigger_scripted = true, trigger_changelevel_scripted = true,
+  sb_button = true, prop_scripted = true, trigger_scripted = true, trigger_changelevel_scripted = true,
   weapon_hl2mpbase_scriptedweapon = true, weapon_toolgun = true,
 }
 
@@ -199,6 +240,39 @@ add { id = "physprop", name = "Freeze / weight",
   help = { "Left: apply.  Right: unfreeze" }, reload = "Reload: moving, with gravity",
   settings = { bool( "freeze", "Freeze", true ), bool( "gravity", "Gravity", true ),
                num( "mass", "Mass (0: keep)", 0, 0, 5000, 25 ) } }
+
+local function ids( list )
+  local out = {}
+  for i, v in ipairs( list ) do out[ i ] = v.id end
+  return out
+end
+local function model( cat ) return choice( "model", "Model", ids( SBLists[ cat ] ) ) end
+
+add { id = "thruster", name = "Thruster", help = { "Left: put a thruster on a thing. Push: away from you" },
+  reload = "Reload: take thrusters off",
+  settings = { model( "thruster" ), num( "force", "Force", 900, 100, 6000, 100 ) },
+  power = { { "thrust", "Thrusters on/off" } } }
+add { id = "wheel", name = "Wheel", help = { "Left: put a wheel on the side of a thing" },
+  reload = "Reload: take wheels off",
+  settings = { model( "wheel" ), num( "torque", "Power", 3000, 500, 20000, 500 ), bool( "reverse", "Reversed", false ) },
+  power = { { "wheelfwd", "Wheels forward on/off" }, { "wheelback", "Wheels back on/off" } } }
+add { id = "button", name = "Button", help = { "Left: place a button. Use it (E) to switch things" },
+  settings = { model( "button" ), choice( "target", "Switches", { "thrust", "wheelfwd", "wheelback", "dynamite" } ) } }
+add { id = "balloon", name = "Balloon", help = { "Left: tie a balloon to a thing or the ground" },
+  settings = { model( "balloon" ), num( "lift", "Lift (mass)", 60, 10, 500, 10 ), num( "length", "Rope", 64, 16, 512, 16 ),
+               choice( "color", "Colour", colornames, "red" ) } }
+add { id = "hoverball", name = "Hoverball", help = { "Left: fix a hoverball to a thing, it holds its height" },
+  settings = { model( "hoverball" ), num( "height", "Raise by", 0, 0, 512, 16 ) },
+  power = { { "hoverup", "Hoverballs up" }, { "hoverdown", "Hoverballs down" } } }
+add { id = "dynamite", name = "Dynamite", help = { "Left: place dynamite" },
+  settings = { model( "dynamite" ), num( "damage", "Damage", 150, 25, 500, 25 ) },
+  power = { { "dynamite", "Explode my dynamite" } } }
+add { id = "light", name = "Light", help = { "Left: place a light" },
+  settings = { model( "light" ), choice( "color", "Colour", colornames ),
+               num( "distance", "Reach", 256, 64, 1024, 64 ), num( "brightness", "Brightness", 2, 1, 6, 1 ) } }
+add { id = "trail", name = "Trail", help = { "Left: give a thing a trail" }, reload = "Reload: take trails off",
+  settings = { choice( "color", "Colour", colornames, "blue" ), num( "width", "Width", 16, 2, 64, 2 ),
+               num( "life", "Seconds", 2, 1, 10, 1 ) } }
 
 do
   local ids = {}

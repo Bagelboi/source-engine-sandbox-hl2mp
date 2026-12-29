@@ -252,3 +252,17 @@ server tools_after ballsocket_swings map2
 server tools_after frozen_stays map2
 server tools_after cleanup map2
 server tools_after cleanup_entities map2
+server powered thruster map2
+server powered wheel map2
+server powered balloon map2
+server powered hoverball map2
+server powered button_use map2
+server powered light map2
+server powered trail map2
+server powered placed_one_undo map2
+server powered part_needs_prop map2
+server powered_after thrust_key map2
+server powered_after wheel_turns map2
+server powered_after balloon_lifts map2
+server powered_after hover_holds map2
+server powered_after ghost map2

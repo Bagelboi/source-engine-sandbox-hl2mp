@@ -285,6 +285,17 @@ try {
 			Send-Game 'lua_dofile_cl tests/tools_client.lua'
 			$null = Expect-Log "$phase.server_tools_after_finished" "@@DONE\|$phase\|server\|tools_after$" $from 30
 			$null = Expect-Log "$phase.client_tools_finished" "@@DONE\|$phase\|client\|tools_client$" $from 30
+
+			# powered things, with the key command held for a moment
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/powered.lua'
+			$null = Expect-Log "$phase.server_powered_finished" "@@DONE\|$phase\|server\|powered$" $from 30
+			Send-Game '+sb_thrust'
+			Start-Sleep -Milliseconds 1200
+			$from = Get-LineCount
+			Send-Game 'lua_dofile tests/powered_after.lua'
+			Send-Game '-sb_thrust'
+			$null = Expect-Log "$phase.server_powered_after_finished" "@@DONE\|$phase\|server\|powered_after$" $from 30
 		}
 
 		# scripted entities and weapons; the objects stay for the map change

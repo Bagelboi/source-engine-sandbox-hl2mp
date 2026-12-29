@@ -143,7 +143,7 @@ function SB.LinkLocal( ply, kind, a, b, pa, pb, ax, params, opts )
   if ( not a and not b and not type_.anywhere ) then return nil, "pick something that moves" end
   if ( a and a == b and not type_.same ) then return nil, "pick two different things" end
   if ( type_.needsboth and not ( a and b ) ) then return nil, "pick two things" end
-  local ok, why = SB.CheckLimit( ply, type_.limit or "constraint" )
+  local ok, why = SB.CheckLimit( ply, type_.counts or "constraint" )
   if ( not ok ) then return nil, why end
   local l = { t = "link", kind = kind, a = a, b = b, pa = pa, pb = pb, ax = ax, p = params or {},
               owns = opts.owns, owner = SB.Owner( ply ), group = opts.group or SB.NewGroup(), ents = {} }
@@ -167,6 +167,25 @@ function SB.LinkLocal( ply, kind, a, b, pa, pb, ax, params, opts )
   if ( a and a:VPhysicsGetObject() ) then a:VPhysicsGetObject():Wake() end
   if ( b and b:VPhysicsGetObject() ) then b:VPhysicsGetObject():Wake() end
   return SB.Add( l )
+end
+
+-- the things joined to ent, ent itself first
+function SB.Group( ent )
+  local list, seen = { ent }, { [ ent:entindex() ] = true }
+  local i = 1
+  while ( list[ i ] ) do
+    for _, l in ipairs( SB.Records ) do
+      if ( l.t == "link" and not l.gone and l.a and l.b and l.kind ~= "nocollide" ) then
+        local other = ( l.a == list[ i ] and l.b ) or ( l.b == list[ i ] and l.a )
+        if ( other and IsValid( other ) and not seen[ other:entindex() ] ) then
+          seen[ other:entindex() ] = true
+          list[ #list + 1 ] = other
+        end
+      end
+    end
+    i = i + 1
+  end
+  return list
 end
 
 -- the same from world points; axis: a world direction
