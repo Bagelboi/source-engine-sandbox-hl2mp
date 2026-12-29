@@ -374,7 +374,6 @@ LUAPANEL_GET(Panel, IsVisible, 1, lua_pushboolean(L, p->IsVisible()))
 LUAPANEL_GET(Panel, IsWithin, 1, lua_pushboolean(L, p->IsWithin(luaL_checkint(L, 2), luaL_checkint(L, 3))))
 LUAPANEL_GET(Panel, FindChildByName, 1, lua_pushpanel(L, p->FindChildByName(luaL_checkstring(L, 2), luaL_optboolean(L, 3, 0) != 0)))
 LUAPANEL_GET(Panel, FindChildIndexByName, 1, lua_pushinteger(L, p->FindChildIndexByName(luaL_checkstring(L, 2))))
-LUAPANEL_GET(Panel, FindSiblingByName, 1, lua_pushpanel(L, p->FindSiblingByName(luaL_checkstring(L, 2))))
 LUAPANEL_GET(Panel, LocalToScreen, 2, int x = luaL_checkint(L, 2); int y = luaL_checkint(L, 3); p->LocalToScreen(x, y); PushInts(L, x, y))
 LUAPANEL_GET(Panel, ScreenToLocal, 2, int x = luaL_checkint(L, 2); int y = luaL_checkint(L, 3); p->ScreenToLocal(x, y); PushInts(L, x, y))
 
@@ -382,6 +381,22 @@ static int Panel_GetChild (lua_State *L) {
   Panel *p = luaL_checkpanel(L, 1);
   int i = luaL_checkint(L, 2);
   lua_pushpanel(L, (i >= 0 && i < p->GetChildCount()) ? p->GetChild(i) : NULL);
+  return 1;
+}
+
+// not Panel::FindSiblingByName: that reads the name of siblings made by other
+// DLLs, which have no panel here
+static int Panel_FindSiblingByName (lua_State *L) {
+  Panel *p = luaL_checkpanel(L, 1);
+  const char *name = luaL_checkstring(L, 2);
+  VPANEL parent = p->GetVParent();
+  Panel *pFound = NULL;
+  for (int i = 0; parent && !pFound && i < ipanel()->GetChildCount(parent); i++) {
+    Panel *pSibling = ipanel()->GetPanel(ipanel()->GetChild(parent, i), GetControlsModuleName());
+    if (pSibling && !Q_stricmp(pSibling->GetName(), name))
+      pFound = pSibling;
+  }
+  lua_pushpanel(L, pFound);
   return 1;
 }
 

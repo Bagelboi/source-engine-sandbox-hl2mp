@@ -45,6 +45,7 @@ CBaseScripted::CBaseScripted( void )
 {
 #ifndef CLIENT_DLL
 	m_iScriptedClassname.GetForModify()[0] = '\0';
+	m_bUsable = false;
 #else
 	m_iScriptedClassname[0] = '\0';
 #endif
@@ -75,6 +76,14 @@ void CBaseScripted::InitScriptedEntity( void )
 
 	BEGIN_LUA_CALL_ENTITY_METHOD( "Initialize" );
 	END_LUA_CALL_ENTITY_METHOD( 0, 0 );
+
+#ifndef CLIENT_DLL
+	if ( luasrc_beginmethod( L, this, "Use" ) )
+	{
+		lua_pop( L, 1 );
+		m_bUsable = true;
+	}
+#endif
 
 #ifdef CLIENT_DLL
 	SetNextClientThink( CLIENT_THINK_ALWAYS );
@@ -128,6 +137,24 @@ void CBaseScripted::ScriptedThink()
 	BEGIN_LUA_CALL_ENTITY_METHOD( "Think" );
 	END_LUA_CALL_ENTITY_METHOD( 0, 0 );
 }
+
+#ifndef CLIENT_DLL
+int CBaseScripted::ObjectCaps( void )
+{
+	return BaseClass::ObjectCaps() | ( m_bUsable ? FCAP_IMPULSE_USE : 0 );
+}
+
+void CBaseScripted::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	BEGIN_LUA_CALL_ENTITY_METHOD( "Use" );
+		lua_pushentity( L, pActivator );
+		lua_pushentity( L, pCaller );
+		lua_pushinteger( L, useType );
+		lua_pushnumber( L, value );
+	END_LUA_CALL_ENTITY_METHOD( 4, 0 );
+	BaseClass::Use( pActivator, pCaller, useType, value );
+}
+#endif
 
 void CBaseScripted::StartTouch( CBaseEntity *pOther )
 {

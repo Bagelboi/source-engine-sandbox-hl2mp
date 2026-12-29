@@ -141,9 +141,35 @@ static int CBaseEntity_RemoveDeferred (lua_State *L) {
   return 0;
 }
 
+// (input, activator, caller, outputID[, value]): a number, string or boolean
 static int CBaseEntity_AcceptInput (lua_State *L) {
-  variant_t emptyVariant;
-  lua_pushboolean(L, luaL_checkentity(L, 1)->AcceptInput(luaL_checkstring(L, 2), lua_toentity(L, 3), lua_toentity(L, 4), emptyVariant, luaL_checkint(L, 5)));
+  CBaseEntity *pEntity = luaL_checkentity(L, 1);
+  const char *pInput = luaL_checkstring(L, 2);
+  int outputID = luaL_checkint(L, 5);
+  variant_t value;
+  switch (lua_type(L, 6)) {
+    case LUA_TNONE:
+    case LUA_TNIL:
+      break;
+    case LUA_TNUMBER:
+      value.SetFloat(lua_tonumber(L, 6));
+      break;
+    case LUA_TBOOLEAN:
+      value.SetBool(lua_toboolean(L, 6) != 0);
+      break;
+    case LUA_TSTRING:
+      value.SetString(AllocPooledString(lua_tostring(L, 6)));
+      break;
+    default:
+      luaL_argerror(L, 6, "number, string or boolean expected");
+  }
+  lua_pushboolean(L, pEntity->AcceptInput(pInput, lua_toentity(L, 3), lua_toentity(L, 4), value, outputID));
+  return 1;
+}
+
+// Spawn() plus what the engine does around it, as for entities from a map
+static int CBaseEntity_DispatchSpawn (lua_State *L) {
+  lua_pushinteger(L, DispatchSpawn(luaL_checkentity(L, 1)));
   return 1;
 }
 
@@ -694,6 +720,16 @@ static int PhysObj_GetVelocity (lua_State *L) {
   return 1;
 }
 
+static int PhysObj_IsMotionEnabled (lua_State *L) {
+  lua_pushboolean(L, luaL_checkphysobject(L, 1)->IsMotionEnabled());
+  return 1;
+}
+
+static int PhysObj_IsGravityEnabled (lua_State *L) {
+  lua_pushboolean(L, luaL_checkphysobject(L, 1)->IsGravityEnabled());
+  return 1;
+}
+
 static int PhysObj_GetMass (lua_State *L) {
   lua_pushnumber(L, luaL_checkphysobject(L, 1)->GetMass());
   return 1;
@@ -714,6 +750,8 @@ static const luaL_Reg PhysObj_methods[] = {
   {"ApplyForceCenter", PhysObj_ApplyForceCenter},
   {"SetVelocity", PhysObj_SetVelocity},
   {"GetVelocity", PhysObj_GetVelocity},
+  {"IsMotionEnabled", PhysObj_IsMotionEnabled},
+  {"IsGravityEnabled", PhysObj_IsGravityEnabled},
   {"GetMass", PhysObj_GetMass},
   {"SetMass", PhysObj_SetMass},
   {NULL, NULL}
@@ -758,6 +796,7 @@ static const luaL_Reg CBaseEntitymeta[] = {
   {"MakeDormant", CBaseEntity_MakeDormant},
   {"RemoveDeferred", CBaseEntity_RemoveDeferred},
   {"AcceptInput", CBaseEntity_AcceptInput},
+  {"DispatchSpawn", CBaseEntity_DispatchSpawn},
   {"GetInputDispatchEffectPosition", CBaseEntity_GetInputDispatchEffectPosition},
   {"EntityText", CBaseEntity_EntityText},
   {"DrawDebugGeometryOverlays", CBaseEntity_DrawDebugGeometryOverlays},

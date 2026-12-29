@@ -34,6 +34,12 @@ public:
 	void	EndTouch( CBaseEntity *pOther );
 	virtual void VPhysicsUpdate( IPhysicsObject *pPhysics );
 
+#ifndef CLIENT_DLL
+	// a script with a Use method can be used with +use
+	virtual int ObjectCaps( void );
+	virtual void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+#endif
+
 #ifdef CLIENT_DLL
 	virtual int DrawModel( int flags );
 	virtual void	ClientThink();
@@ -48,6 +54,7 @@ private:
 	char m_iScriptedClassname[ 255 ];
 #else
 	CNetworkString( m_iScriptedClassname, 255 );
+	bool m_bUsable;
 #endif
 };
 

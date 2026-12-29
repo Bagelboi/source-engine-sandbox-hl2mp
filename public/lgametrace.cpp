@@ -124,6 +124,8 @@ static int CGameTrace___index (lua_State *L) {
     lua_pushinteger(L, tr.hitgroup);
   else if (Q_strcmp(field, "m_pEnt") == 0)
     lua_pushentity(L, tr.m_pEnt);
+  else if (Q_strcmp(field, "normal") == 0)
+    lua_pushvector(L, tr.plane.normal);
   else if (Q_strcmp(field, "physicsbone") == 0)
     lua_pushinteger(L, tr.physicsbone);
   else if (Q_strcmp(field, "startpos") == 0)

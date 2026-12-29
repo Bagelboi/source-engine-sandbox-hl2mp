@@ -201,6 +201,39 @@ static int engine_GetPlayerInfo (lua_State *L) {
 }
 
 
+// The one request a client script can make of its server: "hl2sb_menu" and
+// arguments of letters, digits, '_', '.' and '-' only. The command name is fixed
+// here and nothing that could end it or start another one gets through.
+#define SANDBOX_REQUEST_COMMAND "hl2sb_menu"
+#define SANDBOX_MAX_ARGS 8
+#define SANDBOX_MAX_ARG 32
+#define SANDBOX_MAX_REQUEST 200
+
+static int engine_RequestSandbox (lua_State *L) {
+  int n = lua_gettop(L);
+  luaL_argcheck(L, n >= 1 && n <= SANDBOX_MAX_ARGS, 1, "1 to 8 arguments expected");
+  char command[ SANDBOX_MAX_REQUEST ] = SANDBOX_REQUEST_COMMAND;
+  size_t used = Q_strlen(command);
+  for (int i = 1; i <= n; i++) {
+    size_t length;
+    const char *arg = luaL_checklstring(L, i, &length);
+    luaL_argcheck(L, length > 0 && length <= SANDBOX_MAX_ARG, i, "argument is empty or too long");
+    for (size_t j = 0; j < length; j++) {
+      char c = arg[j];
+      luaL_argcheck(L, (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                       c == '_' || c == '.' || c == '-', i, "only letters, digits, '_', '.' and '-' are allowed");
+    }
+    luaL_argcheck(L, used + length + 2 <= sizeof( command ), i, "the request is too long");
+    command[ used++ ] = ' ';
+    memcpy(command + used, arg, length);
+    used += length;
+    command[ used ] = '\0';
+  }
+  engine->ServerCmd(command);
+  return 0;
+}
+
+
 // ClientCmd, ServerCmd, ChangeTeam and the other calls that act for the player
 // are left out: a server can supply the script that runs here.
 static const luaL_Reg enginelib[] = {
@@ -236,6 +269,7 @@ static const luaL_Reg enginelib[] = {
   {"SupportsHDR", engine_SupportsHDR},
   {"Time", engine_Time},
   {"GetPlayerInfo", engine_GetPlayerInfo},
+  {"RequestSandbox", engine_RequestSandbox},
   {NULL, NULL}
 };
 
