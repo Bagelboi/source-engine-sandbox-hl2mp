@@ -467,6 +467,7 @@ an id: `SBModelId( path, skin, bodygroups )` makes it (`"m0123abcd"`, optionally
 | `SB.SpawnAtAim( ply, cat, id, weapon )` | the same where the player looks |
 | `SB.ModelEntry( id )` | what a model id spawns as: a table with `model`, `kind` (`prop`, `ragdoll` or `effect`), `class`; or nil and the reason |
 | `SB.Animate( ply, ent )` | replace a thing by an upright animated figure without physics; returns it, or nil and the reason |
+| `SB.Owner( ply )` | the player's user id, kept in `ent.sb_owner` and in records. What a player made stays when they leave |
 | `SB.EyeTrace( ply, distance )` | trace from the eyes, or nil |
 | `SB.Link( ply, kind, a, b, wa, wb, axis, params, opts )` | constraint; `a`/`b` nil means the world, `wa`/`wb` world points |
 | `SB.Unlink`, `SB.ReloadUnlink( ply, tr, kinds )` | remove constraints |
@@ -598,7 +599,7 @@ Undo removes the figure and does not bring the original back.
 | Timers | store a time and compare with `gpGlobals.curtime()` in a `Think` hook, see below |
 | General net messages | client to server: `engine.RequestSandbox`. Server to client: `UTIL.ClientPrint`, or engine state that is sent anyway (model, colour, health, `m_iClip2` of a weapon) |
 | Networked Lua variables | the same |
-| Sending Lua files to players | every player needs the same files |
+| Sending Lua files to players | every player needs the same files. A client without the script of one of the server's weapons is disconnected with a message |
 | Text fields in panels | only `sbox.SearchBox`; a `TextEntry` inside a script panel crashes when clicked |
 | Hot reload | `lua_dofile` for a quick try, map reload for the real thing |
 | Files on the client | the server's `filesystem` |
@@ -627,6 +628,8 @@ end )
 - `print(...)`, `dbg.Msg( text )` (add `"\n"`), `dbg.Warning( text )`, `table.print( t )`.
 - To see whether a function exists:
   `lua_dostring for k in pairs( _R.CBaseEntity ) do print( k ) end`.
+- Two players: `scripts/hl2sb/test_mp.ps1` hosts a game and joins it with a second copy. Test new code this
+  way too: on your own server many mistakes stay hidden, such as reading a server variable on the client.
 - Automatic tests: `scripts/hl2sb/tests/`, run by `scripts/hl2sb/test_lua.ps1`. A test file uses
   `T.ok( id, description, fn )` and its id must also be in `tests/manifest.txt`.
 

@@ -18,7 +18,7 @@ It is a hobby project for learning and private play. It is not affiliated with o
 - Undo, clean up, **Remove everything** (corpses and debris too), and saving and loading of what you built.
 - Lua 5.1 on the server, the client and in the main menu, with scripted weapons, entities, gamemodes and addons. Client Lua is sandboxed: no `os`, `io` or native libraries.
 
-Multiplayer has not been tested.
+Multiplayer works on a local network, without Steam: see [Playing with friends](#playing-with-friends). So far it has been tested with two copies of the game on one PC, not yet between two computers.
 
 ## What you need
 
@@ -123,6 +123,18 @@ Then type `map sb_field` in the console. Use `-game hl2mp` for plain Deathmatch.
 
 If Q does nothing, type `bind q +buildmenu` in the console.
 
+### Playing with friends
+
+1. The host starts the game and types `map sb_field` in the console. Up to 8 players can be in; type `maxplayers <number>` before `map` to change that.
+2. Friends on the same network type `connect <the host's IP address>` in the console. `ipconfig` shows the address on the host's PC.
+
+- Everyone needs the same build and the same files in `hl2sb` (Lua, gamemodes, addons, maps), and the same optional `gmod9` content. Nothing is downloaded from the host.
+- Change the map with `changelevel <map>`. `map <map>` disconnects the others.
+- The game uses UDP port 27015. The host's firewall must let it in, and over the internet the router must forward it, or everyone can use a virtual LAN. Set `sv_password` if others could reach it.
+- Friends can move and change each other's things. Undo only takes back your own. **Clean up all** and **Remove everything** are for the host.
+- The server list has not been checked, so join by address. Voice chat does not work.
+- To join from a second copy on the same PC, start it with `-multirun` and use the PC's network address. `127.0.0.1` only works after `net_usesocketsforloopback 1` in both.
+
 ## Modding
 
 [LUA-LLM-GUIDE-SANDBOX.md](LUA-LLM-GUIDE-SANDBOX.md) lists the Lua functions, hooks and libraries, with examples. It is written so that an AI assistant can use it too.
@@ -135,7 +147,7 @@ If Q does nothing, type `bind q +buildmenu` in the console.
 | `scripts/hl2sb/examples/` | An example weapon and an example entity |
 | `hl2sb\addons\<name>\lua\` (game folder) | Addons |
 
-`scripts\hl2sb\test_lua.cmd -Quiet` runs the Lua tests in the real game. Close the game first; it takes about two minutes.
+`scripts\hl2sb\test_lua.cmd -Quiet` runs the Lua tests in the real game. Close the game first; it takes about two minutes. `scripts\hl2sb\test_mp.ps1` hosts a game, joins it with a second copy and checks what the second player can do.
 
 ## Credits
 
