@@ -11,6 +11,7 @@ include( "request.lua" )
 include( "spawn.lua" )
 include( "constraints.lua" )
 include( "toolgun.lua" )
+include( "ghost.lua" )
 
 local tSpawnPointClassnames = {
   "info_player_deathmatch",

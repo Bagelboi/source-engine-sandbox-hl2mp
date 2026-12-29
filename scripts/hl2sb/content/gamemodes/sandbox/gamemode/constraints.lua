@@ -47,13 +47,14 @@ function SB.VectorString( v )
 end
 
 -- an entity of the engine's, with keyvalues set before it spawns
-function SB.Make( class, pos, keys, ang )
+function SB.Make( class, pos, keys, ang, parent )
   local ent = CreateEntityByName( class )
   if ( not IsValid( ent ) ) then error( "no entity " .. class, 0 ) end
   ent:SetAbsOrigin( pos )
   if ( ang ) then ent:SetAbsAngles( ang ) end
   for k, v in pairs( keys or {} ) do ent:KeyValue( k, tostring( v ) ) end
   ent:DispatchSpawn()
+  if ( IsValid( ent ) and parent ) then ent:SetParent( parent ) end
   if ( IsValid( ent ) ) then ent:Activate() end
   return ent
 end
@@ -87,6 +88,43 @@ SB.LinkTypes.nocollide = {
       end
     end
     return { pair }
+  end,
+}
+
+-- the rope one sees: two keyframe_ropes, each moving with what it is on
+function SB.Rope( a, b, wa, wb, width, slack )
+  local tail = "sb_rope" .. SB.NewGroup() .. "_" .. math.random( 1, 1000000 )
+  local finish = SB.Make( "keyframe_rope", wb, { targetname = tail, Width = width }, nil, b )
+  local start = SB.Make( "keyframe_rope", wa,
+    { NextKey = tail, Width = width, Slack = math.floor( slack or 0 ), RopeMaterial = "cable/rope.vmt" }, nil, a )
+  return start, finish
+end
+
+SB.LinkTypes.ballsocket = {
+  build = function( l, wa )
+    return { SB.Make( "phys_ballsocket", wa, { attach1 = nameof( l.a ), attach2 = nameof( l.b ),
+      spawnflags = l.p.nocollide == "0" and 0 or 1 } ) }
+  end,
+}
+
+SB.LinkTypes.rope = {
+  same = false,
+  build = function( l, wa, wb )
+    local addlength = tonumber( l.p.addlength ) or 0
+    local con = SB.Make( "phys_lengthconstraint", wa, { attach1 = nameof( l.a ), attach2 = nameof( l.b ),
+      attachpoint = SB.VectorString( wb ), addlength = addlength, spawnflags = l.p.rigid == "1" and 2 or 0 } )
+    local start, finish = SB.Rope( l.a, l.b, wa, wb, l.p.width or 2, math.max( addlength, 0 ) )
+    return { con, start, finish }
+  end,
+}
+
+SB.LinkTypes.elastic = {
+  build = function( l, wa, wb )
+    local spring = SB.Make( "phys_spring", wa, { attach1 = nameof( l.a ), attach2 = nameof( l.b ),
+      springaxis = SB.VectorString( wb ), constant = l.p.constant or 500, damping = l.p.damping or 3,
+      relativedamping = 0.1, length = 0 } )
+    local start, finish = SB.Rope( l.a, l.b, wa, wb, l.p.width or 2 )
+    return { spring, start, finish }
   end,
 }
 

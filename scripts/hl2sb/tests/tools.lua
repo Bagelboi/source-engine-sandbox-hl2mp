@@ -79,6 +79,41 @@ T.ok("target_refused", "players cannot be joined, the world alone neither", func
   return #SB.Records == n, #SB.Records - n
 end)
 
+T.ok("rope_made", "a rope from a frozen melon to a loose one", function()
+  TT.ropeA, TT.ropeB = frozen("melon", at(200, 300, 200)), prop("melon", at(200, 340, 200))
+  return use("rope", hit(TT.ropeA, TT.ropeA:GetAbsOrigin()), hit(TT.ropeB, TT.ropeB:GetAbsOrigin()),
+             { addlength = 0, rigid = "0", width = 2 })
+end)
+T.ok("elastic_made", "a spring from a frozen melon to a loose one", function()
+  TT.elA, TT.elB = frozen("melon", at(200, -300, 200)), prop("melon", at(200, -300, 180))
+  return use("elastic", hit(TT.elA, TT.elA:GetAbsOrigin()), hit(TT.elB, TT.elB:GetAbsOrigin()),
+             { constant = 500, damping = 3, width = 2 })
+end)
+T.ok("ballsocket_made", "a ball socket", function()
+  TT.ballA, TT.ballB = frozen("melon", at(200, 400, 200)), prop("melon", at(230, 400, 200))
+  return use("ballsocket", hit(TT.ballA), hit(TT.ballB))
+end)
+T.ok("colour", "the colour tool paints", function()
+  SB.State(ply).tool = "colour"
+  SB.ToolUse(ply, "left", hit(TT.weldA))
+  return TT.weldA.sb_color == "red", tostring(TT.weldA.sb_color)
+end)
+T.ok("freeze", "the freeze tool stops a prop", function()
+  local e = prop("melon", at(200, 500, 200))
+  TT.frozenByTool = e
+  SB.State(ply).tool = "physprop"
+  SB.ToolUse(ply, "left", hit(e))
+  return not e:VPhysicsGetObject():IsMotionEnabled()
+end)
+T.ok("constraint_limit", "the constraint limit stops the next one", function()
+  local var = cvar.FindVar("sbox_maxconstraints")
+  var:SetValue("0")
+  local n = #SB.Records
+  use("weld", hit(TT.weldA), hit(TT.ropeA))
+  var:SetValue("200")
+  return #SB.Records == n
+end)
+
 -- for the real trigger pull that follows: a crate in front of the player
 ply:SnapEyeAngles(QAngle(35, 0, 0))
 TT.aim = frozen("crate", at(90, 0, 20))

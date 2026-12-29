@@ -54,3 +54,8 @@ concommand.Create( "gm_undo", undo, "Undo the last thing you made" )
 
 SB.AddAction( "undo", function( ply ) return SB.Undo( ply ) end )
 SB.AddAction( "removeall", function( ply ) return SB.Cleanup( ply ) end )
+-- everyone's: the player hosting the game only
+SB.AddAction( "cleanup", function( ply )
+  if ( ply:entindex() ~= 1 ) then return false, "only the host can clean up everything" end
+  return SB.Cleanup()
+end )

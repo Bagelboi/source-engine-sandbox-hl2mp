@@ -205,6 +205,7 @@ function CBuildMenu:Update()
   end
   self:Button( "Undo", 510, 80, 122, 32, function() Send( "undo" ) end )
   self:Button( "Remove all mine", 510, 116, 122, 32, function() Send( "removeall" ) end )
+  self:Button( "Clean up all", 510, 152, 122, 32, function() Send( "cleanup" ) end )
 
   local special
   for _, t in ipairs( TABS ) do

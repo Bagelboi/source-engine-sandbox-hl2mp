@@ -240,3 +240,15 @@ server tools_after nocollide_passes map2
 server tools_after removed_prop_no_error map2
 client tools_client tool_hud map2
 client tools_client tools_tab map2
+server tools rope_made map2
+server tools elastic_made map2
+server tools ballsocket_made map2
+server tools colour map2
+server tools freeze map2
+server tools constraint_limit map2
+server tools_after rope_holds map2
+server tools_after elastic_holds map2
+server tools_after ballsocket_swings map2
+server tools_after frozen_stays map2
+server tools_after cleanup map2
+server tools_after cleanup_entities map2

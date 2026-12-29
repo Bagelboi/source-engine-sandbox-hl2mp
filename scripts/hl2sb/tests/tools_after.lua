@@ -26,6 +26,37 @@ T.ok("removed_prop_no_error", "removing a welded prop leaves no record behind", 
   SB.Sweep()
   return #SB.Records == n - 2, #SB.Records - n
 end)
-SB.Cleanup()
+T.ok("rope_holds", "the roped melon hangs no further than the rope", function()
+  local d = TT.ropeB:GetAbsOrigin() - TT.ropeA:GetAbsOrigin()
+  return d.z < -10 and d:Length() < 48, tostring(d)
+end)
+T.ok("elastic_holds", "the melon on the spring did not fall away", function()
+  local d = TT.elB:GetAbsOrigin() - TT.elA:GetAbsOrigin()
+  return d:Length() < 150, tostring(d)
+end)
+T.ok("ballsocket_swings", "the ball joint keeps its distance", function()
+  local d = TT.ballB:GetAbsOrigin() - TT.ballA:GetAbsOrigin()
+  return d.z < -10 and math.abs(d:Length() - 30) < 8, tostring(d)
+end)
+T.ok("frozen_stays", "the frozen melon is where it was", function()
+  local z = TT.frozenByTool:GetAbsOrigin().z - TT.at(0, 0, 200).z
+  return math.abs(z) < 2, z
+end)
+local ropeEnt = TT.ropeA
+T.ok("cleanup", "cleaning up leaves no records and no constraint entities", function()
+  local n = #SB.Records
+  local ok = SB.Cleanup()
+  return ok and n > 5 and #SB.Records == 0 and not IsValid(ropeEnt), n
+end)
+T.ok("cleanup_entities", "no constraint or rope entity is left", function()
+  
+  gEntList.CleanupDeleteList()
+  local left = {}
+  for _, c in ipairs({ "phys_constraint", "phys_hinge", "phys_ballsocket", "phys_lengthconstraint", "phys_spring",
+                       "keyframe_rope", "logic_collision_pair" }) do
+    if IsValid(gEntList.FindEntityByClassname(NULL, c)) then left[#left + 1] = c end
+  end
+  return #left == 0, table.concat(left, " ")
+end)
 SB.ClearPicks(ply)
 T.done("tools_after")

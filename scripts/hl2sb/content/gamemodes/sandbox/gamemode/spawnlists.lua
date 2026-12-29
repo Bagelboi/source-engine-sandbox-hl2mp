@@ -170,6 +170,36 @@ SBLists.tools = {
     settings = {} },
 }
 
+local function add( t ) SBLists.tools[ #SBLists.tools + 1 ] = t end
+
+SBLists.colors = {
+  { id = "white", rgb = { 255, 255, 255 } }, { id = "red", rgb = { 230, 50, 40 } },
+  { id = "green", rgb = { 60, 200, 70 } },   { id = "blue", rgb = { 50, 110, 230 } },
+  { id = "yellow", rgb = { 240, 220, 40 } }, { id = "orange", rgb = { 240, 140, 30 } },
+  { id = "purple", rgb = { 160, 70, 210 } }, { id = "black", rgb = { 30, 30, 30 } },
+}
+local colornames = {}
+for i, c in ipairs( SBLists.colors ) do colornames[ i ] = c.id end
+
+add { id = "ballsocket", name = "Ball socket",
+  help = { "Left: pick a thing, where it turns", "Left: pick what to join it to (or the world)" },
+  reload = "Reload: remove ball sockets", settings = { bool( "nocollide", "No collide", true ) } }
+add { id = "rope", name = "Rope",
+  help = { "Left: pick the first point", "Left: pick the second point" }, reload = "Reload: remove ropes",
+  settings = { num( "addlength", "Extra length", 0, -200, 1000, 10 ), bool( "rigid", "Rigid", false ),
+               num( "width", "Width", 2, 1, 10, 1 ) } }
+add { id = "elastic", name = "Elastic",
+  help = { "Left: pick the first point", "Left: pick the second point" }, reload = "Reload: remove elastics",
+  settings = { num( "constant", "Strength", 500, 50, 10000, 250 ), num( "damping", "Damping", 3, 0, 50, 1 ),
+               num( "width", "Width", 2, 1, 10, 1 ) } }
+add { id = "colour", name = "Colour",
+  help = { "Left: paint.  Right: back to normal" },
+  settings = { choice( "color", "Colour", colornames, "red" ), num( "alpha", "Opacity", 255, 40, 255, 25 ) } }
+add { id = "physprop", name = "Freeze / weight",
+  help = { "Left: apply.  Right: unfreeze" }, reload = "Reload: moving, with gravity",
+  settings = { bool( "freeze", "Freeze", true ), bool( "gravity", "Gravity", true ),
+               num( "mass", "Mass (0: keep)", 0, 0, 5000, 25 ) } }
+
 do
   local ids = {}
   for i, v in ipairs( SBLists.npc ) do ids[ i ] = v.id end
