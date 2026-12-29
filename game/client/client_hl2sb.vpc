@@ -1,0 +1,18 @@
+//-----------------------------------------------------------------------------
+//	CLIENT_HL2SB.VPC
+//
+//	HL2: Sandbox additions on top of client_hl2mp.vpc
+//-----------------------------------------------------------------------------
+
+$Configuration
+{
+	$Compiler
+	{
+		$PreprocessorDefinitions		"$BASE;LUA_SDK;HL2SB"
+		$AdditionalIncludeDirectories	"$BASE;$SRCDIR\lua-5.1.5\src;$SRCDIR\lua-5.1.5\etc"
+	}
+}
+
+$Project "Client (HL2SB)"
+{
+}
