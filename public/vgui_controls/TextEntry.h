@@ -236,6 +236,9 @@ public:
 	void SetSelectionRange( int from, int to );
 	// multiline only: without wrapping a long line scrolls sideways
 	void SetLineWrap( bool wrap );
+	// the scheme chooses these; a script's field keeps them readable on its own colours
+	void SetCursorColor( const Color &clr ) { _cursorColor = clr; }
+	void SetDisabledFgColor( const Color &clr ) { _disabledFgColor = clr; }
 	// the keyboard's language beside the text, when it is not English
 	void SetLanguageShown( bool shown ) { m_bNoLanguage = !shown; }
 	// call after changing what decides where lines break

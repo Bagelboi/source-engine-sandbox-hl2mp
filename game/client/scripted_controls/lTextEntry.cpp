@@ -13,6 +13,9 @@
 #include <vgui/ISurface.h>
 #include <vgui/ILocalize.h>
 #include <vgui_controls/Controls.h>
+#include <vgui_controls/Button.h>
+#include <vgui_controls/ScrollBar.h>
+#include <vgui_controls/ScrollBarSlider.h>
 #include "vgui_int.h"
 #include "luamanager.h"
 #include "luasrclib.h"
@@ -29,11 +32,115 @@ using namespace vgui;
 // characters a field or a log holds, so a script cannot stall the game with text
 #define LUA_MAX_TEXT_CHARS	65536
 
+// the colours of the Derma skin in lua/includes/modules/derma/controls.lua
+static const Color s_clrTrack( 190, 192, 196, 255 );	// colBar
+static const Color s_clrGrip( 214, 216, 220, 255 );		// colButton
+static const Color s_clrHover( 232, 240, 252, 255 );	// colHover
+static const Color s_clrDown( 120, 170, 230, 255 );		// colDown
+static const Color s_clrBorder( 100, 103, 107, 255 );	// colBorder
+static const Color s_clrArrow( 40, 40, 40, 255 );		// colText
+static const Color s_clrArrowOff( 104, 104, 104, 255 );	// colDisabled
+static const Color s_clrSelected( 40, 103, 190, 255 );	// colSelected
+static const Color s_clrBright( 255, 255, 255, 255 );	// colBright
+
+static void DrawScrollBox( int x, int y, int wide, int tall, const Color &fill )
+{
+	surface()->DrawSetColor( fill );
+	surface()->DrawFilledRect( x, y, x + wide, y + tall );
+	surface()->DrawSetColor( s_clrBorder );
+	surface()->DrawOutlinedRect( x, y, x + wide, y + tall );
+}
+
+// Lies over the slider or an arrow button of the engine's scroll bar, whose
+// colours are the game's scheme's (white on white here). It takes no input, so
+// the bar works as before and the game's own menus are not changed.
+class CScrollBarSkin : public Panel
+{
+	DECLARE_CLASS_SIMPLE( CScrollBarSkin, Panel );
+
+public:
+	// arrow: -1 up, 1 down, 0 for the slider
+	CScrollBarSkin( Panel *parent, int arrow ) : Panel( parent, "LuaScrollBarSkin" ), m_nArrow( arrow )
+	{
+		SetPaintBackgroundEnabled( false );
+		SetPaintBorderEnabled( false );
+		SetMouseInputEnabled( false );
+		SetKeyBoardInputEnabled( false );
+	}
+
+	virtual void OnThink()
+	{
+		int wide, tall, myWide, myTall;
+		GetParent()->GetSize( wide, tall );
+		GetSize( myWide, myTall );
+		if ( wide != myWide || tall != myTall )
+			SetBounds( 0, 0, wide, tall );
+	}
+
+	virtual void Paint()
+	{
+		int wide, tall;
+		GetSize( wide, tall );
+		if ( !m_nArrow )
+		{
+			ScrollBarSlider *pSlider = static_cast< ScrollBarSlider * >( GetParent() );
+			surface()->DrawSetColor( s_clrTrack );
+			surface()->DrawFilledRect( 0, 0, wide, tall );
+			if ( pSlider->IsSliderVisible() )
+			{
+				int top, bottom;
+				pSlider->GetNobPos( top, bottom );
+				DrawScrollBox( 1, top, wide - 2, bottom - top, s_clrGrip );
+			}
+			return;
+		}
+
+		Button *pButton = static_cast< Button * >( GetParent() );
+		ScrollBar *pBar = static_cast< ScrollBar * >( pButton->GetParent() );
+		bool bUseful = pBar->GetSlider()->IsSliderVisible();
+		Color fill = !bUseful ? s_clrTrack : pButton->IsDepressed() ? s_clrDown : pButton->IsArmed() ? s_clrHover : s_clrGrip;
+		DrawScrollBox( 0, 0, wide, tall, fill );
+
+		surface()->DrawSetColor( bUseful ? s_clrArrow : s_clrArrowOff );
+		int rows = MAX( 3, wide / 4 );
+		int x = wide / 2, y = ( tall - rows ) / 2;
+		for ( int i = 0; i < rows; i++ )
+		{
+			int half = m_nArrow < 0 ? i : rows - 1 - i;
+			surface()->DrawFilledRect( x - half, y + i, x + half + 1, y + i + 1 );
+		}
+	}
+
+private:
+	int m_nArrow;
+};
+
+static void SkinScrollBarOf( Panel *pOwner )
+{
+	ScrollBar *pBar = dynamic_cast< ScrollBar * >( pOwner->FindChildByName( "ScrollBar" ) );
+	if ( !pBar || !pBar->GetSlider() || pBar->GetSlider()->FindChildByName( "LuaScrollBarSkin" ) )
+		return;
+
+	new CScrollBarSkin( pBar->GetSlider(), 0 );
+	for ( int i = 0; i < 2; i++ )
+	{
+		Button *pButton = pBar->GetButton( i );
+		if ( pButton )
+		{
+			// a border is painted over the children
+			pButton->SetPaintBorderEnabled( false );
+			new CScrollBarSkin( pButton, i ? 1 : -1 );
+		}
+	}
+}
+
 LTextEntry::LTextEntry( Panel *parent, const char *panelName, lua_State *L ) : TextEntry( parent, panelName ), CLuaPanel( L, this )
 {
 	m_nTabSpaces = 0;
 	m_bCatchEnter = false;
 	m_bHasTextColor = m_bHasBackColor = false;
+	m_SelectionTextColor = s_clrBright;
+	m_SelectionBackColor = s_clrSelected;
 	SetAllowNonAsciiCharacters( true );
 	SetLanguageShown( false );
 	SetMaximumCharCount( LUA_MAX_TEXT_CHARS );
@@ -91,6 +198,29 @@ void LTextEntry::ApplyColors()
 		SetFgColor( m_TextColor );
 	if ( m_bHasBackColor )
 		SetBgColor( m_BackColor );
+
+	// the caret and the text of a disabled field follow the field's own colours
+	Color text = GetFgColor(), back = GetBgColor();
+	SetCursorColor( text );
+	SetDisabledFgColor( Color( ( text.r() + back.r() ) / 2, ( text.g() + back.g() ) / 2,
+		( text.b() + back.b() ) / 2, 255 ) );
+
+	SetSelectionTextColor( m_SelectionTextColor );
+	SetSelectionBgColor( m_SelectionBackColor );
+	SetSelectionUnfocusedBgColor( m_SelectionBackColor );
+}
+
+void LTextEntry::SetScriptSelectionColors( const Color &text, const Color &back )
+{
+	m_SelectionTextColor = text;
+	m_SelectionBackColor = back;
+	ApplyColors();
+	Repaint();
+}
+
+void LTextEntry::SkinScrollBar()
+{
+	SkinScrollBarOf( this );
 }
 
 void LTextEntry::SetScriptFont( HFont font )
@@ -231,6 +361,7 @@ LRichText::LRichText( Panel *parent, const char *panelName, lua_State *L ) : Ric
 	m_bHasTextColor = m_bHasBackColor = false;
 	SetMaximumCharCount( LUA_MAX_TEXT_CHARS );
 	MakeReadyForUse();
+	SkinScrollBarOf( this );
 }
 
 void LRichText::SetScriptFont( HFont font )
@@ -259,6 +390,7 @@ void LRichText::SetScriptColors( const Color *pText, const Color *pBack )
 void LRichText::ApplySchemeSettings( IScheme *pScheme )
 {
 	BaseClass::ApplySchemeSettings( pScheme );
+	SetSelectionColors( s_clrBright, s_clrSelected );
 	if ( m_hFont != INVALID_FONT )
 		SetFont( m_hFont );
 	if ( m_bHasTextColor )
@@ -326,11 +458,11 @@ LUAPANEL_SET(LTextEntry, SetMultiline, p->SetMultiline(luaL_checkboolean(L, 2) !
 LUAPANEL_SET(LTextEntry, SetCatchEnterKey, p->m_bCatchEnter = luaL_checkboolean(L, 2) != 0; p->SetCatchEnterKey(p->m_bCatchEnter))
 LUAPANEL_SET(LTextEntry, SetTabInsert, p->m_nTabSpaces = clamp(luaL_checkint(L, 2), 0, 16))
 LUAPANEL_SET(LTextEntry, SetLineWrap, p->SetLineWrap(luaL_checkboolean(L, 2) != 0))
-LUAPANEL_SET(LTextEntry, SetVerticalScrollbar, p->SetVerticalScrollbar(luaL_checkboolean(L, 2) != 0); p->InvalidateLineBreaks())
+LUAPANEL_SET(LTextEntry, SetVerticalScrollbar, p->SetVerticalScrollbar(luaL_checkboolean(L, 2) != 0); p->SkinScrollBar(); p->InvalidateLineBreaks())
 LUAPANEL_SET(LTextEntry, SetFont, p->SetScriptFont(CheckFont(L, 2)))
 LUAPANEL_SET(LTextEntry, SetTextColor, Color c = luaL_checkcolor(L, 2); p->SetScriptColors(&c, NULL))
 LUAPANEL_SET(LTextEntry, SetBackgroundColor, Color c = luaL_checkcolor(L, 2); p->SetScriptColors(NULL, &c))
-LUAPANEL_SET(LTextEntry, SetSelectionColors, p->SetSelectionTextColor(luaL_checkcolor(L, 2)); p->SetSelectionBgColor(luaL_checkcolor(L, 3)))
+LUAPANEL_SET(LTextEntry, SetSelectionColors, p->SetScriptSelectionColors(luaL_checkcolor(L, 2), luaL_checkcolor(L, 3)))
 LUAPANEL_SET(LTextEntry, SetMaximumCharCount, int n = luaL_checkint(L, 2);
 	p->SetMaximumCharCount(n < 0 || n > LUA_MAX_TEXT_CHARS ? LUA_MAX_TEXT_CHARS : n))
 LUAPANEL_SET(LTextEntry, SetNumeric, p->SetAllowNumericInputOnly(luaL_checkboolean(L, 2) != 0))

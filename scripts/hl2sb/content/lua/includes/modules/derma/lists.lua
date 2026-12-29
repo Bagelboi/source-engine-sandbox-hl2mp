@@ -147,7 +147,7 @@ end
 function OPTION:Paint( w, h )
   derma.SkinHook( "Paint", "MenuOption", self, w, h )
   if self.SubMenu then draw.SimpleText( ">", "DermaDefault", w - 8, h / 2, self:GetStateColor(), 2, 1 ) end
-  if self.m_bChecked then derma.Box( 3, h / 2 - 3, 6, 6, derma.GetDefaultSkin().colOutline ) end
+  if self.m_bChecked then derma.Box( 3, h / 2 - 3, 6, 6, self:GetStateColor() ) end
 end
 function OPTION:GetStateColor()
   local skin = derma.GetDefaultSkin()
@@ -336,7 +336,7 @@ function PANEL:IsMenuOpen() return IsValid( self.Menu ) and P.IsVisible( self.Me
 function PANEL:DoClick() self:OpenMenu() end
 function PANEL:Paint( w, h )
   derma.SkinHook( "Paint", "Button", self, w, h )
-  draw.SimpleText( "v", "DermaDefault", w - 10, h / 2, derma.GetDefaultSkin().colText, 1, 1 )
+  draw.SimpleText( "v", "DermaDefault", w - 10, h / 2, self:GetStateColor(), 1, 1 )
 end
 function PANEL:OnRemove() if IsValid( self.Menu ) then self.Menu:Remove() end end
 derma.DefineControl( "DComboBox", "a drop down list", PANEL, "DButton" )
@@ -671,10 +671,15 @@ local ROW = {}
 function ROW:Init() self.m_iAlign = 4 self:SetSize( 100, 17 ) self:SetCursor( "arrow" ) end
 function ROW:Paint( w, h )
   local node = self.m_node
-  if node.m_tree.m_selected == node then derma.Box( 0, 0, w, h, derma.GetDefaultSkin().colHover ) end
+  if node.m_tree.m_selected == node then derma.Box( 0, 0, w, h, derma.GetDefaultSkin().colSelected ) end
   if #node.ChildNodes > 0 then
-    draw.SimpleText( node.m_bExpanded and "-" or "+", "DermaDefaultBold", 7, h / 2, derma.GetDefaultSkin().colText, 1, 1 )
+    draw.SimpleText( node.m_bExpanded and "-" or "+", "DermaDefaultBold", 7, h / 2, self:GetStateColor(), 1, 1 )
   end
+end
+function ROW:GetStateColor()
+  local skin = derma.GetDefaultSkin()
+  if self.__disabled then return skin.colDisabled end
+  return self.m_node.m_tree.m_selected == self.m_node and skin.colBright or skin.colText
 end
 function ROW:DoClick()
   local node = self.m_node

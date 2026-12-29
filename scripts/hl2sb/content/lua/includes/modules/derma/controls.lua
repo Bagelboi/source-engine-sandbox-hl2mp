@@ -9,11 +9,11 @@ local floor, max, min = math.floor, math.max, math.min
 
 local C = Color
 local SKIN = {
-  colFrame = C( 108, 111, 114, 250 ), colTitle = C( 70, 73, 78, 255 ), colOutline = C( 40, 42, 45, 255 ),
+  colFrame = C( 108, 111, 114, 250 ), colTitle = C( 70, 73, 78, 255 ), colOutline = C( 32, 34, 37, 255 ),
   colPanel = C( 232, 232, 232, 255 ), colText = C( 40, 40, 40, 255 ), colBright = C( 255, 255, 255, 255 ),
-  colDisabled = C( 140, 140, 140, 255 ), colButton = C( 214, 216, 220, 255 ), colHover = C( 232, 240, 252, 255 ),
-  colDown = C( 120, 170, 230, 255 ), colSelected = C( 66, 133, 220, 255 ), colField = C( 255, 255, 255, 255 ),
-  colBorder = C( 130, 132, 136, 255 ), colBar = C( 190, 192, 196, 255 ), colClose = C( 200, 70, 60, 255 ),
+  colDisabled = C( 104, 104, 104, 255 ), colDisabledBright = C( 202, 202, 202, 255 ), colButton = C( 214, 216, 220, 255 ), colHover = C( 232, 240, 252, 255 ),
+  colDown = C( 120, 170, 230, 255 ), colSelected = C( 40, 103, 190, 255 ), colHeaderHover = C( 52, 116, 205, 255 ), colField = C( 255, 255, 255, 255 ),
+  colBorder = C( 100, 103, 107, 255 ), colBar = C( 190, 192, 196, 255 ), colClose = C( 200, 70, 60, 255 ),
 }
 
 local function box( x, y, w, h, fill, border )
@@ -36,7 +36,8 @@ end
 function SKIN:PaintButton( panel, w, h )
   local fill = self.colButton
   if panel.__disabled then fill = self.colBar
-  elseif panel.Depressed or panel.m_bSelected then fill = self.colDown
+  elseif panel.Depressed then fill = self.colDown
+  elseif panel.m_bSelected then fill = self.colSelected
   elseif panel.Hovered then fill = self.colHover end
   box( 0, 0, w, h, fill, self.colBorder )
 end
@@ -48,8 +49,9 @@ function SKIN:PaintWindowCloseButton( panel, w, h )
   surface.DrawLine( x + 8, y, x - 1, y + 9 )
 end
 function SKIN:PaintCheckBox( panel, w, h )
-  box( 0, 0, w, h, self.colField, self.colBorder )
-  if panel:GetChecked() then box( 3, 3, w - 6, h - 6, self.colSelected ) end
+  local off = panel.__disabled
+  box( 0, 0, w, h, off and self.colBar or self.colField, self.colBorder )
+  if panel:GetChecked() then box( 3, 3, w - 6, h - 6, off and self.colDisabled or self.colSelected ) end
 end
 function SKIN:PaintTextEntry( panel, w, h )
   surface.DrawSetColor( panel:HasFocus() and self.colSelected or self.colBorder )
@@ -78,9 +80,10 @@ function SKIN:PaintTree( panel, w, h ) box( 0, 0, w, h, self.colField, self.colB
 function SKIN:PaintPropertySheet( panel, w, h ) box( 0, 20, w, h - 20, self.colPanel, self.colBorder ) end
 function SKIN:PaintTab( panel, w, h )
   box( 0, panel.m_bActive and 0 or 2, w, h, panel.m_bActive and self.colPanel or self.colBar, self.colBorder )
+  if panel.m_bActive then box( 1, 1, w - 2, 2, self.colSelected ) end
 end
 function SKIN:PaintCategoryHeader( panel, w, h )
-  box( 0, 0, w, h, panel.Hovered and self.colDown or self.colSelected, self.colOutline )
+  box( 0, 0, w, h, panel.Hovered and self.colHeaderHover or self.colSelected, self.colOutline )
 end
 function SKIN:PaintSlider( panel, w, h )
   surface.DrawSetColor( self.colOutline )
@@ -207,9 +210,28 @@ function PANEL:PerformLayout()
   end
 end
 
+-- is it drawn straight on a window's grey, where dark text does not show
+local seeThrough = { DCheckBoxLabel = true, DNumSlider = true, DSizeToContents = true, DScrollPanel = true,
+                     DScrollCanvas = true, DCategoryList = true, DCollapsibleCategory = true }
+function PANEL:OnFrame()
+  local parent = self:GetParent()
+  while parent and parent.__derma do
+    if parent.lblTitle then
+      -- not when a script paints the window its own way
+      return parent.Paint == vgui.GetControlTable( "DFrame" ).Paint and not parent.m_bgColor
+    end
+    if not ( seeThrough[ parent.ClassName ] or parent.m_bPaintBackground == false ) then return false end
+    parent = parent:GetParent()
+  end
+  return false
+end
+
 function PANEL:GetStateColor()
-  if self.__disabled then return skin().colDisabled end
-  return self.m_textColor or skin().colText
+  if self.__disabled then
+    return self:OnFrame() and skin().colDisabledBright or skin().colDisabled
+  end
+  if self.m_textColor then return self.m_textColor end
+  return self:OnFrame() and skin().colBright or skin().colText
 end
 
 function PANEL:DermaPaintOver( w, h )
@@ -287,6 +309,13 @@ end
 function PANEL:SetSelected( b ) self.m_bSelected = b and true or false end
 function PANEL:IsSelected() return self.m_bSelected and true or false end
 function PANEL:SetIsToggle( b ) self.m_bToggle = b end
+-- a button is drawn on its own face, not on the window
+function PANEL:GetStateColor()
+  if self.__disabled then return skin().colDisabled end
+  if self.m_textColor then return self.m_textColor end
+  if not self.m_bPaintBackground then return self:OnFrame() and skin().colBright or skin().colText end
+  return self.m_bSelected and not self.Depressed and skin().colBright or skin().colText
+end
 function PANEL:GetContentSize()
   local w, h = self:GetTextSize()
   return w + 16, h + 6

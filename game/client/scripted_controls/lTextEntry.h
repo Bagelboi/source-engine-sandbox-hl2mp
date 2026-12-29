@@ -33,6 +33,9 @@ public:
 
 	void SetScriptFont( HFont font );
 	void SetScriptColors( const Color *pText, const Color *pBack );
+	void SetScriptSelectionColors( const Color &text, const Color &back );
+	// draws the engine's scroll bar like the Derma one
+	void SkinScrollBar();
 
 	int m_nTabSpaces;	// 0: Tab is not text
 	bool m_bCatchEnter;
@@ -53,6 +56,7 @@ private:
 
 	bool m_bHasTextColor, m_bHasBackColor;
 	Color m_TextColor, m_BackColor;
+	Color m_SelectionTextColor, m_SelectionBackColor;
 };
 
 class LRichText : public RichText, public CLuaPanel

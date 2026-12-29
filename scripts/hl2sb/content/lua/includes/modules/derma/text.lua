@@ -16,7 +16,8 @@ function PANEL:Init()
   T().SetEditable( self, true )
   T().SetTextColor( self, Color( 20, 20, 20, 255 ) )
   T().SetBackgroundColor( self, Color( 255, 255, 255, 255 ) )
-  T().SetSelectionColors( self, Color( 255, 255, 255, 255 ), Color( 66, 133, 220, 255 ) )
+  local skin = derma.GetDefaultSkin()
+  T().SetSelectionColors( self, skin.colBright, skin.colSelected )
   self:SetSize( 120, 22 )
 end
 
@@ -25,6 +26,8 @@ function PANEL:SetFont( font )
   T().SetFont( self, derma.GetFont( font ) )
 end
 function PANEL:GetFont() return self.m_strFont end
+-- the engine draws the background, so the method of every panel is not enough
+function PANEL:SetBackgroundColor( color ) T().SetBackgroundColor( self, color ) end
 
 function PANEL:SetMultiline( multi )
   T().SetMultiline( self, multi and true or false )
@@ -98,6 +101,7 @@ function PANEL:Init()
 end
 function PANEL:SetFont( font ) R().SetFont( self, derma.GetFont( font ) ) end
 function PANEL:SetFontInternal( font ) self:SetFont( font ) end
+function PANEL:SetBackgroundColor( color ) R().SetBackgroundColor( self, color ) end
 function PANEL:InsertColorChange( r, g, b, a )
   R().InsertColorChange( self, g and Color( r, g, b, a or 255 ) or r )
 end

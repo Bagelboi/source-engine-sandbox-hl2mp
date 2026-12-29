@@ -71,6 +71,8 @@ public:
 
 	// rich edit commands
 	void InsertColorChange(Color col);
+	// for scripts: the scheme's selection is invisible on a white log
+	void SetSelectionColors( const Color &text, const Color &back ) { _selectionTextColor = text; _selectionColor = back; }
 	// IndentChange doesn't take effect until the next newline character
 	void InsertIndentChange(int pixelsIndent);
 	// clickable text

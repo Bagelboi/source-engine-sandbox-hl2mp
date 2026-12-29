@@ -484,6 +484,10 @@ The keyboard goes to the window while it is open and back to the game when it is
 hidden. `frame:Close()` removes it (`SetDeleteOnClose( false )` hides instead). A complete
 program is `scripts/hl2sb/examples/lua/game/client/texteditor.lua` (console: `texteditor`).
 
+**Colours:** a label with no `SetTextColor` is dark on a panel and white straight on a window
+(a `DFrame` that still has its own `Paint` and background). `SetBackgroundColor` also works on
+`DTextEntry` and `RichText`; the caret and disabled text of a field follow its text colour.
+
 **Every panel:** `SetPos`, `SetSize`, `SetWide`, `SetTall`, `GetPos`, `GetSize`, `Center`,
 `SetVisible`, `Remove`, `IsValid`, `Clear`, `Add(class)`, `GetChildren`, `GetParent`, `SetParent`,
 `Dock(FILL|LEFT|RIGHT|TOP|BOTTOM)`, `DockMargin(l,t,r,b)`, `DockPadding(l,t,r,b)`,
@@ -501,7 +505,7 @@ Override: `Init`, `Paint(w,h)`, `PerformLayout(w,h)`, `Think`, `OnRemove`, `OnMo
 | `DLabel` | `SetText`, `SetFont`, `SetTextColor`, `SetDark`, `SetBright`, `SetWrap`, `SetAutoStretchVertical`, `SetContentAlignment(1-9)`, `SetTextInset`, `SizeToContents` | |
 | `DButton` | as DLabel, `SetEnabled`, `SetSelected` | `DoClick`, `DoRightClick`, `DoDoubleClick` |
 | `DTextEntry` | `GetValue`/`GetText`, `SetValue`/`SetText`, `SetMultiline`, `SetEditable`, `SetNumeric`, `SetTextHidden`, `SetPlaceholderText`, `SetFont`, `SetTextColor`, `SetBackgroundColor`, `SetSelectionColors(text,back)`, `SetMaximumCharCount`, `SetLineWrap`, `SetTabInsert(spaces)`, `SetUpdateOnType`, `SetVerticalScrollbarEnabled`, `InsertText`, `GetCaretPos`, `SetCaretPos`, `GetCaretLineColumn`, `GetSelection`, `SetSelection(from,to)`, `GetSelectedText`, `SelectAllText`, `SelectNone`, `Undo`, `GotoTextStart`, `GotoTextEnd`, `GetNumLines`, `GetTextLength`, `RequestFocus`, `HasFocus` | `OnChange`, `OnValueChange(text)`, `OnEnter`, `OnGetFocus`, `OnLoseFocus`, `OnKeyCodeTyped(key)` (true swallows), `AllowInput(char)` (true blocks) |
-| `RichText` (a log to read) | `AppendText`, `SetText`, `InsertColorChange(r,g,b,a)`, `GotoTextEnd`, `GetText`, `SetFont` | |
+| `RichText` (a log to read) | `AppendText`, `SetText`, `InsertColorChange(r,g,b,a)`, `GotoTextEnd`, `GetText`, `SetFont`, `SetBackgroundColor` | |
 | `DScrollPanel` | `AddItem`, `vgui.Create(class, scroll)` or `scroll:Add`, `GetCanvas`, `GetVBar`, `ScrollToChild`, `Clear` | |
 | `DCheckBox`, `DCheckBoxLabel` | `SetChecked`, `GetChecked`, `SetValue`, `SetText`, `SizeToContents` | `OnChange(bool)` |
 | `DComboBox` | `AddChoice(text,data,select)`, `ChooseOptionID`, `GetSelected`, `SetValue`, `Clear` | `OnSelect(index,text,data)` |
