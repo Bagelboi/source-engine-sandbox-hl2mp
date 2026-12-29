@@ -6,7 +6,9 @@
 #
 # The game is started windowed and driven by console commands sent to its window.
 # Only the process started here is ever stopped.
-param([string]$GameDir)
+# -Quiet keeps out of the way of someone using the computer: a small window off the
+# screen, no mouse, and the focus is handed back.
+param([string]$GameDir, [switch]$Quiet)
 
 $ErrorActionPreference = 'Stop'
 
@@ -30,6 +32,8 @@ public static class Drive {
   delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Ansi)] static extern int GetClassNameA(IntPtr h, StringBuilder s, int n);
   [StructLayout(LayoutKind.Sequential)] struct CDS { public IntPtr dwData; public int cbData; public IntPtr lpData; }
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, ref CDS l, uint flags, uint ms, out IntPtr res);
@@ -134,13 +138,16 @@ try {
 	}
 	Remove-Item $Log, "$Log.old", $Results, $temporary[1], $temporary[2] -ErrorAction SilentlyContinue
 
-	$script:game = Start-Process -FilePath $Launcher -WorkingDirectory $GameDir -PassThru `
-		-ArgumentList @('-game', 'hl2sb', '-windowed', '-w', '1024', '-h', '768', '-condebug', '-novid')
+	$arguments = @('-game', 'hl2sb', '-windowed', '-w', '1024', '-h', '768', '-condebug', '-novid')
+	if ($Quiet) { $arguments = @('-game', 'hl2sb', '-windowed', '-w', '640', '-h', '480', '-condebug', '-novid', '-nomouse', '-x', '6000', '-y', '100') }
+	$focused = [Drive]::GetForegroundWindow()
+	$script:game = Start-Process -FilePath $Launcher -WorkingDirectory $GameDir -PassThru -ArgumentList $arguments
 	$null = $script:game.Handle
 
 	if (-not (Expect-Log 'startup.client_ready' '\[client\] client ready' 0 90)) { throw 'the game did not start' }
 	for ($i = 0; $i -lt 60 -and [Drive]::Find($script:game.Id) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
 	Start-Sleep -Seconds 4
+	if ($Quiet) { $null = [Drive]::SetForegroundWindow($focused) }
 	Send-Game 'lua_debug_log 1'
 	Send-Game 'gamemode sandbox'
 
