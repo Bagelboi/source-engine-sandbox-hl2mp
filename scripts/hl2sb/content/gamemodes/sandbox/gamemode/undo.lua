@@ -17,7 +17,7 @@ end
 local limits = {
   prop = 200, ragdoll = 20, npc = 24, sent = 50, constraint = 200,
   thruster = 32, wheel = 32, button = 16, balloon = 24, hoverball = 24,
-  dynamite = 16, light = 8, trail = 16,
+  dynamite = 16, light = 8, trail = 16, anim = 16,
 }
 local limitvars = {}
 for kind, value in pairs( limits ) do

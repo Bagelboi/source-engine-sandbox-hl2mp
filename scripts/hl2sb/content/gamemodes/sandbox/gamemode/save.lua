@@ -69,7 +69,8 @@ function SB.Snapshot( include_ )
   local snap = { objs = {}, links = {} }
   local index = {}
   for _, r in ipairs( SB.Records ) do
-    if ( r.t == "obj" and include_( r ) ) then
+    -- the animation tool's things are not saved: what they play is not in a list
+    if ( r.t == "obj" and r.cat ~= "anim" and include_( r ) ) then
       local ent = r.ent
       local a = ent:GetAbsAngles()
       local o = { cat = r.cat, id = r.id, pos = ent:GetAbsOrigin(), ang = QAngle( a.x, a.y, a.z ),

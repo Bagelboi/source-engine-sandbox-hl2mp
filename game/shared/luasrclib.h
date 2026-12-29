@@ -67,6 +67,8 @@ LUALIB_API int (luaopen_dbg) (lua_State *L);
 #define LUA_DEBUGOVERLAYLIBNAME			"debugoverlay"
 LUALIB_API int (luaopen_debugoverlay) (lua_State *L);
 
+LUALIB_API int (luaopen_sbox) (lua_State *L);
+
 #define LUA_ENGINELIBNAME				"engine"
 LUALIB_API int (luaopen_engine) (lua_State *L);
 

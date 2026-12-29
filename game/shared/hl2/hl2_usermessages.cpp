@@ -45,6 +45,10 @@ void RegisterUserMessages( void )
 	usermessages->Register( "LogoTimeMsg", 4 );
 	usermessages->Register( "AchievementEvent", -1 );
 	usermessages->Register( "UpdateJalopyRadar", -1 );
+#ifdef HL2SB
+	usermessages->Register( "SBoxAnim", -1 );
+	usermessages->Register( "SBoxClean", 0 );
+#endif
 
 #ifndef _X360
 	// NVNT register haptic user messages

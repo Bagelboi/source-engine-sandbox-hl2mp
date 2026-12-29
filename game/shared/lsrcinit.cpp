@@ -76,6 +76,9 @@ static const luaL_Reg luasrclibs[] = {
   {LUA_ENTLISTLIBNAME, luaopen_gEntList},
   {LUA_UTILLIBNAME, luaopen_UTIL},
 #endif
+#ifdef HL2SB
+  {"sbox", luaopen_sbox},
+#endif
   // the metamethods of all entity classes, after the classes
   {"EntityValues", luaopen_EntityValues},
   {NULL, NULL}

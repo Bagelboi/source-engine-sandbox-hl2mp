@@ -12,6 +12,7 @@ include( "shared.lua" )
 include( "in_main.lua" )
 include( "spawnlists.lua" )
 include( "scripted_controls/buildmenu.lua" )
+include( "scripted_controls/animlist.lua" )
 include( "cl_toolhud.lua" )
 
 local bor = bit.bor
@@ -19,7 +20,13 @@ local FONTFLAG_ANTIALIAS = _E.FONTFLAG.ANTIALIAS
 local FONTFLAG_ADDITIVE = _E.FONTFLAG.ADDITIVE
 local FONTFLAG_CUSTOM = _E.FONTFLAG.CUSTOM
 
+-- hooks on "Think" are only called if the gamemode has the function
+function GM:Think()
+  SBAnim.Think()
+end
+
 function GM:CreateDefaultPanels()
+  SBAnim.Create( VGui_GetClientLuaRootPanel() )
   gBuildMenuInterface = vgui.CBuildMenu( VGui_GetClientLuaRootPanel(), "build" )
 
   gBuildMenuInterface.m_hFonts.title = surface.CreateFont()

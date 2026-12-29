@@ -283,3 +283,6 @@ do
   local tool = SBFind( SBLists.tools, "npc" )
   tool.settings = { choice( "npc", "NPC", ids ), choice( "weapon", "Weapon", SBLists.npcweapons ) }
 end
+add { id = "animate", name = "Animation",
+  help = { "Right: animate a thing.  Left: list its animations again" },
+  reload = "Reload: stop its animations", settings = {} }
