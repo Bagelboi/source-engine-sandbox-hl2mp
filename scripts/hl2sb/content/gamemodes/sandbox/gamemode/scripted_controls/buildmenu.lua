@@ -289,3 +289,4 @@ function CBuildMenu:OnClose()
 end
 
 vgui.register( CBuildMenu, "CBuildMenu", "Panel" )
+  self:Button( "Remove everything", 510, 188, 122, 32, function() Send( "removeeverything" ) end )

@@ -59,3 +59,10 @@ SB.AddAction( "cleanup", function( ply )
   if ( ply:entindex() ~= 1 ) then return false, "only the host can clean up everything" end
   return SB.Cleanup()
 end )
+-- and what no record lists: NPCs, corpses, props, dropped weapons, gibs, decals.
+-- Players, what they carry and the map's own things stay.
+SB.AddAction( "removeeverything", function( ply )
+  if ( ply:entindex() ~= 1 ) then return false, "only the host can remove everything" end
+  SB.Cleanup()
+  return true, sbox.RemoveClutter() .. " more removed"
+end )
