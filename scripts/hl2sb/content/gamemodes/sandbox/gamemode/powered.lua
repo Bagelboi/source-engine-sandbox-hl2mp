@@ -67,6 +67,8 @@ end
 local types = SB.LinkTypes
 
 types.thruster = {
+  part = true,
+  needsaxis = true,
   counts = "attachment",
   build = function( l, wa, wb, wax )
     if ( not l.a ) then return nil end
@@ -83,6 +85,8 @@ types.thruster = {
 }
 
 types.wheel = {
+  part = true,
+  needsaxis = true,
   counts = "attachment",
   build = function( l, wa, wb, wax )
     if ( not l.a ) then return nil end
@@ -118,16 +122,19 @@ types.wheel = {
 }
 
 types.button = {
+  part = true,
   counts = "attachment",
   build = function( l, wa ) return weldorfreeze( l, wa ) end,
 }
 
 types.dynamite = {
+  part = true,
   counts = "attachment",
   build = function( l, wa ) return weldorfreeze( l, wa ) end,
 }
 
 types.light = {
+  part = true,
   counts = "attachment",
   build = function( l, wa )
     local ents = weldorfreeze( l, wa )
@@ -159,6 +166,8 @@ types.trail = {
 local floating = {}
 
 types.balloon = {
+  part = true,
+  needslength = true,
   counts = "attachment",
   build = function( l, wa, wb )
     local p = phys( l.b )
@@ -175,6 +184,7 @@ types.balloon = {
 }
 
 types.hover = {
+  part = true,
   counts = "attachment",
   build = function( l, wa, wb )
     local p = phys( l.b )

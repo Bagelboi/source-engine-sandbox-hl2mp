@@ -31,6 +31,22 @@ T.ok("all_spawn", "every prop, ragdoll and NPC of the lists can be made", functi
   end
   return #failed == 0, table.concat(failed, ", ")
 end)
+T.ok("npcs_armed", "every NPC's default weapon exists and is in its hands", function()
+  local unarmed = {}
+  for _, v in ipairs(SBLists.npc) do
+    if v.weapon then
+      local r = SB.SpawnObject(ply, "npc", v.id, ply:GetAbsOrigin() + Vector(0, 0, 400), QAngle(0, 0, 0))
+      local held, w = false, gEntList.FindEntityByClassname(NULL, v.weapon)
+      while r and w ~= NULL do
+        if w:GetOwnerEntity() == r.ent then held = true end
+        w = gEntList.FindEntityByClassname(w, v.weapon)
+      end
+      if not held then unarmed[#unarmed + 1] = v.id .. " " .. v.weapon end
+      if r then SB.Remove(r) end
+    end
+  end
+  return #unarmed == 0, table.concat(unarmed, ", ")
+end)
 T.ok("spawn_prop_request", "a prop appears where the player looks", function()
   local ok, why = request("spawn prop crate")
   local r = newest()

@@ -148,7 +148,10 @@ function SB.Decode( text )
       local a, b = na and index[ na ], nb and index[ nb ]
       local pa, pb, ax = vector( f.pa, 16384 ), vector( f.pb, 16384 ), vector( f.ax, 16384 )
       -- 0 is the world; a missing object drops the link
-      if ( na and nb and ( na == 0 or a ) and ( nb == 0 or b ) and ( a or b ) and pa and pb and ax ) then
+      -- an entity's own points are near it: far ones give forces the physics cannot take
+      local near = pa and pb and ax and ( na == 0 or ( pa:Length() <= 1024 and ax:Length() <= 1024 ) )
+                   and ( nb == 0 or pb:Length() <= 1024 )
+      if ( na and nb and ( na == 0 or a ) and ( nb == 0 or b ) and ( a or b ) and near ) then
         local p = {}
         for name, rule in pairs( PARAMS[ f.kind ] ) do
           local v = f[ "p." .. name ]

@@ -45,7 +45,10 @@ end)
 T.ok("balloon", "a balloon tied to a melon on the ground", function()
   local melon = prop("melon", at(-200, -200, 10))
   PT.melon = melon
-  return (use("balloon", hit(melon, melon:GetAbsOrigin(), Vector(0, 0, 1)), { lift = 60, length = 64 }))
+  local ok, l = use("balloon", hit(melon, melon:GetAbsOrigin(), Vector(0, 0, 1)), { lift = 60, length = 64 })
+  if not ok then return false end
+  PT.balloon, PT.balloonz, PT.meltonz = l.b, l.b:GetAbsOrigin().z, melon:GetAbsOrigin().z
+  return true
 end)
 T.ok("hoverball", "a hoverball on a melon in the air", function()
   local melon = prop("melon", at(-200, -300, 150))

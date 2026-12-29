@@ -205,6 +205,7 @@ client vgui_client_after panel_deleted map1
 client vgui_client_after buildmenu map1
 server sandbox models_exist map2
 server sandbox all_spawn map2
+server sandbox npcs_armed map2
 server sandbox spawn_prop_request map2
 server sandbox undo map2
 server sandbox spawn_npc_request map2
@@ -271,5 +272,6 @@ server save load_weld map2
 server save undo_load map2
 server save bad_names map2
 server save file_is_data map2
+server save bad_links map2
 server save load_limit map2
 server save duplicator map2

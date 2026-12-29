@@ -49,6 +49,23 @@ T.ok("file_is_data", "lines of a file are checked, never run", function()
     "link kind=nothing a=1 b=2 pa=0,0,0 pb=0,0,0 ax=0,0,0\n")
   return SB_LUATEST_RAN == nil and #snap.links == 0 and #snap.objs == 0, #snap.objs
 end)
+T.ok("bad_links", "links without an axis or a part are not made", function()
+  -- a zero axis made the physics crash the game
+  local where = string.format("%.0f,%.0f,%.0f", base.x + 200, base.y, base.z + 30)
+  local next_ = string.format("%.0f,%.0f,%.0f", base.x + 200, base.y + 60, base.z + 30)
+  local zero = " pa=0,0,0 pb=0,0,0 ax=0,0,0\n"
+  local snap = SB.Decode("HL2SBSAVE 1\nobj cat=prop id=crate pos=" .. where .. " ang=0,0,0\n" ..
+    "obj cat=prop id=crate pos=" .. next_ .. " ang=0,0,0\n" ..
+    "link kind=wheel a=1 b=2" .. zero .. "link kind=axis a=1 b=2" .. zero .. "link kind=thruster a=1 b=2" .. zero ..
+    "link kind=balloon a=1 b=0" .. zero .. "link kind=hover a=1 b=0" .. zero .. "link kind=light a=1 b=0" .. zero ..
+    "link kind=weld a=1 b=2 pa=9000,0,0 pb=0,0,0 ax=0,0,0\n" ..
+    "link kind=rope a=1 b=2 pa=0,0,0 pb=0,-60,0 ax=0,0,0\nlink kind=elastic a=1 b=2 pa=0,0,0 pb=0,-60,0 ax=0,0,0\n")
+  local made, failed = SB.Restore(ply, snap)
+  local links = 0
+  for _, r in ipairs(SB.Records) do if r.t == "link" then links = links + 1 end end
+  SB.Cleanup()
+  return made == 2 and failed == 8 and links == 0, made .. " " .. failed .. " " .. links
+end)
 T.ok("load_limit", "a load stays within the limits", function()
   local var = cvar.FindVar("sbox_maxprops")
   var:SetValue("1")

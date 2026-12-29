@@ -80,7 +80,7 @@ SBLists.npc = {
   { id = "blackcrab",  name = "Poison headcrab",  class = "npc_headcrab_black" },
   { id = "antlion",    name = "Antlion",          class = "npc_antlion" },
   { id = "vortigaunt", name = "Vortigaunt",       class = "npc_vortigaunt" },
-  { id = "alyx",       name = "Alyx",             class = "npc_alyx", weapon = "weapon_alyxgun" },
+  { id = "alyx",       name = "Alyx",             class = "npc_alyx", weapon = "weapon_pistol" },
   { id = "barney",     name = "Barney",           class = "npc_barney", weapon = "weapon_pistol" },
 }
 

@@ -70,6 +70,7 @@ SB.LinkTypes.weld = {
 }
 
 SB.LinkTypes.axis = {
+  needsaxis = true,
   build = function( l, wa, wb, wax )
     return { SB.Make( "phys_hinge", wa, { attach1 = nameof( l.a ), attach2 = nameof( l.b ),
       hingeaxis = SB.VectorString( wax ), hingefriction = l.p.friction or 0,
@@ -108,7 +109,7 @@ SB.LinkTypes.ballsocket = {
 }
 
 SB.LinkTypes.rope = {
-  same = false,
+  needslength = true,
   build = function( l, wa, wb )
     local addlength = tonumber( l.p.addlength ) or 0
     local con = SB.Make( "phys_lengthconstraint", wa, { attach1 = nameof( l.a ), attach2 = nameof( l.b ),
@@ -119,6 +120,7 @@ SB.LinkTypes.rope = {
 }
 
 SB.LinkTypes.elastic = {
+  needslength = true,
   build = function( l, wa, wb )
     local spring = SB.Make( "phys_spring", wa, { attach1 = nameof( l.a ), attach2 = nameof( l.b ),
       springaxis = SB.VectorString( wb ), constant = l.p.constant or 500, damping = l.p.damping or 3,
@@ -149,6 +151,11 @@ function SB.LinkLocal( ply, kind, a, b, pa, pb, ax, params, opts )
               owns = opts.owns, owner = SB.Owner( ply ), group = opts.group or SB.NewGroup(), ents = {} }
   local wa, wb = SB.ToWorld( a, pa ), SB.ToWorld( b, pb )
   local wax = SB.ToWorld( a, ax )
+  -- a part's link is nothing without the part
+  if ( type_.part and not b ) then return nil, "no part" end
+  -- a direction, spring or rope without length turns the physics into nan and crashes it
+  if ( type_.needsaxis and not ( ( wax - wa ):Length() > 0.5 ) ) then return nil, "no axis" end
+  if ( type_.needslength and not ( ( wb - wa ):Length() > 0.5 ) ) then return nil, "too close together" end
   local built, ents = pcall( type_.build, l, wa, wb, wax, ply )
   local good = built and ents ~= nil
   if ( good ) then

@@ -13,8 +13,10 @@ T.ok("wheel_turns", "the powered wheel turned", function()
   return d > 5, d
 end)
 T.ok("balloon_lifts", "the balloon lifted the melon", function()
-  local z = PT.melon:GetAbsOrigin().z - PT.at(0, 0, 0).z
-  return z > 30, z
+  -- only the balloon's lift can carry both up: without it the melon stays on the ground
+  local z = PT.melon:GetAbsOrigin().z - PT.meltonz
+  local b = PT.balloon:GetAbsOrigin().z - PT.balloonz
+  return z > 30 and b > 40, z .. " " .. b
 end)
 T.ok("hover_holds", "the hoverball holds the melon up", function()
   local z = PT.hover:GetAbsOrigin().z - PT.at(0, 0, 0).z
