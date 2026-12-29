@@ -98,7 +98,8 @@ $temporary = @(
 	(Join-Path $Mod 'lua\includes\modules\lua_test_module.lua'),
 	(Join-Path $Mod 'lua\includes\modules\lua_test_bytecode.lua'),
 	(Join-Path $TestDir '_bytecode.lua'),
-	(Join-Path $Mod 'lua_test_outside.lua')
+	(Join-Path $Mod 'lua_test_outside.lua'),
+	(Join-Path $TestDir '_scratch.txt')
 )
 
 $script:game = $null
@@ -160,6 +161,23 @@ try {
 		$from = Get-LineCount
 		Send-Game 'lua_dofile_cl tests/client.lua'
 		$null = Expect-Log "$phase.client_suite_finished" "@@DONE\|$phase\|client\|base" $from 30
+
+		# binding groups
+		$from = Get-LineCount
+		Send-Game 'lua_dofile tests/values.lua'
+		Send-Game 'lua_dofile tests/values_server.lua'
+		$null = Expect-Log "$phase.server_values_finished" "@@DONE\|$phase\|server\|values" $from 30
+		$null = Expect-Log "$phase.server_engine_finished" "@@DONE\|$phase\|server\|engine" $from 30
+		$from = Get-LineCount
+		Send-Game 'lua_dofile_cl tests/values.lua'
+		Send-Game 'lua_dofile_cl tests/values_client.lua'
+		$null = Expect-Log "$phase.client_values_finished" "@@DONE\|$phase\|client\|values" $from 30
+		$null = Expect-Log "$phase.client_engine_finished" "@@DONE\|$phase\|client\|engine" $from 30
+		$from = Get-LineCount
+		Send-Game 'luatest_server_cmd one two'
+		Send-Game 'luatest_client_cmd three four'
+		$null = Expect-Log "$phase.server_concommand" '\[server\] print: concommand ran luatest_server_cmd one two' $from 10
+		$null = Expect-Log "$phase.client_concommand" '\[client\] print: concommand ran luatest_client_cmd three four' $from 10
 
 		$from = Get-LineCount
 		Send-Game 'lua_dofile_cl tests/_bytecode.lua'

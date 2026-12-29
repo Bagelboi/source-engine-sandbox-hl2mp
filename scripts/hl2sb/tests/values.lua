@@ -1,0 +1,128 @@
+-- value and engine bindings, run on both sides
+include("testlib_load.lua")
+local T = LUATEST
+
+local function near(a, b) return math.abs(a - b) < 0.001 end
+
+T.eq("vector_length", 5, function() return Vector(3, 4, 0):Length() end)
+T.ok("vector_math", "add, scale, dot, cross, equality", function()
+  local a, b = Vector(1, 2, 3), Vector(4, 5, 6)
+  local sum = a + b
+  return sum == Vector(5, 7, 9) and (a * 2).z == 6 and (b - a).x == 3 and a:Dot(b) == 32
+    and Vector(1, 0, 0):Cross(Vector(0, 1, 0)) == Vector(0, 0, 1) and (-a).y == -2, tostring(sum)
+end)
+T.ok("vector_fields", "readable and writable", function()
+  local v = Vector()
+  v.x, v.y, v.z = 1, 2, 3
+  return v.x == 1 and v.z == 3, tostring(v)
+end)
+T.ok("angle", "QAngle arithmetic and Init", function()
+  local a = QAngle(10, 20, 30) + QAngle(1, 1, 1)
+  local b = QAngle()
+  b:Init(5, 6, 7)
+  return a.y == 21 and b.x == 5 and b.z == 7, tostring(a) .. " " .. tostring(b)
+end)
+T.ok("angle_vectors", "mathlib.AngleVectors", function()
+  local forward = Vector()
+  mathlib.AngleVectors(QAngle(0, 90, 0), forward)
+  return near(forward.y, 1) and near(forward.x, 0), tostring(forward)
+end)
+T.eq("mathlib_clamp", 10, function() return mathlib.clamp(15, 0, 10) end)
+T.ok("matrix", "VMatrix and matrix3x4_t", function()
+  local m = vmatrix.SetupMatrixIdentity()
+  return m:IsIdentity() and matrix3x4_t() ~= nil, tostring(m:IsIdentity())
+end)
+T.raises("matrix_index_checked", "index out of range", function()
+  vmatrix.MatrixSetColumn(vmatrix.SetupMatrixIdentity(), 9999, Vector())
+end)
+T.ok("color", "components and SetColor", function()
+  local c = Color(1, 2, 3)
+  c:SetColor(10, 20, 30, 40)
+  return c:r() == 10 and c:a() == 40, tostring(c)
+end)
+T.ok("types", "type() names the userdata", function()
+  local seen = type(Vector()) .. " " .. type(QAngle()) .. " " .. type(Color(0, 0, 0))
+  return seen == "vector angle color", seen
+end)
+T.raises("vector_type_checked", "Vector expected", function() return Vector():Dot(QAngle()) end)
+
+T.ok("gpglobals", "time and tick values", function()
+  return gpGlobals.curtime() >= 0 and gpGlobals.maxClients() >= 1 and gpGlobals.interval_per_tick() > 0,
+    gpGlobals.curtime()
+end)
+T.ok("enums", "_E tables", function()
+  return _E.FCVAR.ARCHIVE == 128 and _E.IN.ATTACK == 1 and _E.CONTENTS.SOLID == 1 and _E.MASK ~= nil and _E.SURF ~= nil
+end)
+T.ok("random", "within bounds", function()
+  local n = random.RandomInt(3, 7)
+  return n >= 3 and n <= 7, n
+end)
+T.ok("cvar_findvar", "mp_timelimit is read", function()
+  local c = cvar.FindVar("mp_timelimit")
+  return c ~= nil and type(c:GetInt()) == "number" and c:GetName() == "mp_timelimit", tostring(c)
+end)
+T.ok("format_strings", "percent signs are printed, not interpreted", function()
+  dbg.Msg("%s%n%s\n")
+  cvar.ConsolePrintf("%n%n\n")
+  print("100% %s %n")
+  return true
+end)
+
+-- ConVars and ConCommands made by scripts outlive the state that made them
+local name = "luatest_" .. T.side .. "_cvar"
+T.ok("convar_create", "a new ConVar can be read and set", function()
+  local c = ConVar(name, "5", 0, "test value")
+  c:SetValue(5)
+  local first = c:GetInt()
+  c:SetValue("text")
+  local second = c:GetString()
+  c:Revert()
+  return first == 5 and second == "text" and c:GetInt() == 5 and cvar.FindVar(name) ~= nil,
+    first .. " " .. second .. " " .. c:GetString()
+end)
+T.raises("convar_name_checked", "invalid name", function() ConVar('x"\nquit', "1") end)
+T.ok("concommand_create", "registered", function()
+  require("concommand")
+  concommand.Create("luatest_" .. T.side .. "_cmd", function(pPlayer, cmd, args)
+    print("concommand ran " .. tostring(cmd) .. " " .. tostring(args))
+  end, "test command")
+  return true
+end)
+
+T.ok("keyvalues", "build, read, copy", function()
+  local kv = KeyValues("root")
+  kv:SetString("name", "value")
+  kv:SetInt("number", 42)
+  local sub = kv:FindKey("sub", true)
+  sub:SetFloat("f", 1.5)
+  local copy = kv:MakeCopy()
+  return kv:GetString("name") == "value" and copy:GetInt("number") == 42
+    and copy:FindKey("sub"):GetFloat("f") == 1.5, copy:GetInt("number")
+end)
+T.ok("keyvalues_no_dangling", "keys stay usable after the parent lets go", function()
+  local kv = KeyValues("root")
+  local sub = kv:FindKey("sub", true)
+  kv:Clear()
+  kv:deleteThis()
+  collectgarbage("collect")
+  sub:SetString("still", "here")
+  return sub:GetString("still") == "here"
+end)
+T.raises("keyvalues_deleted", "NULL keyvalues", function()
+  local kv = KeyValues("gone")
+  kv:deleteThis()
+  return kv:GetName()
+end)
+T.raises("keyvalues_no_loops", "already part of a tree", function()
+  local a, b = KeyValues("a"), KeyValues("b")
+  a:AddSubKey(b)
+  b:AddSubKey(a)
+end)
+T.ok("keyvalues_load", "gameinfo.txt is read", function()
+  local kv = KeyValues("x")
+  local ok = kv:LoadFromFile("gameinfo.txt", "MOD")
+  if not ok then return false, "not loaded" end
+  return kv:GetName() == "GameInfo", kv:GetName()
+end)
+
+T.done("values")

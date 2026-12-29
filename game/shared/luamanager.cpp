@@ -21,13 +21,13 @@
 #include "luamanager.h"
 #include "luasrclib.h"
 #include "lualog.h"
+#include "tier1/LKeyValues.h"
+#include "licvar.h"
 #ifdef CLIENT_DLL
 #include "luasandbox.h"
 #endif
 #ifdef HL2SB_LUA_FULL
 #include "luacachefile.h"
-#include "lconvar.h"
-#include "licvar.h"
 #endif // HL2SB_LUA_FULL
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -426,10 +426,6 @@ void luasrc_init_gameui (void) {
 }
 
 void luasrc_shutdown_gameui (void) {
-#ifdef HL2SB_LUA_FULL
-  ResetGameUIConCommandDatabase();
-#endif // HL2SB_LUA_FULL
-
   luasrc_log(LGameUI, "state shutdown");
   lua_close(LGameUI);
   LGameUI = NULL;
@@ -477,11 +473,6 @@ void luasrc_shutdown (void) {
 #ifdef HL2SB_LUA_FULL
   filesystem->RemoveSearchPath( contentSearchPath, "MOD" );
 
-  ResetConCommandDatabase();
-
-  RemoveGlobalChangeCallbacks();
-  ResetConVarDatabase();
-
 #ifndef CLIENT_DLL
   ResetTriggerFactoryDatabase();
 #endif
@@ -491,9 +482,12 @@ void luasrc_shutdown (void) {
   lcf_close(L);
 #endif // HL2SB_LUA_FULL
 
+  RemoveGlobalChangeCallbacks();
+
   luasrc_log(L, "state shutdown");
   lua_close(L);
   L = NULL;
+  ResetKeyValuesDatabase();
 }
 
 LUA_API int luasrc_dostring (lua_State *L, const char *string) {
