@@ -1,0 +1,59 @@
+# side suite name [map1|map2 if only on one map]. Every entry has to report, on every map.
+server base version
+server base bit
+server base server_has_io
+server base script_dirs_ran
+server base bytecode_control
+server base state_fresh map1
+server base state_reset map2
+client base version
+client base bit
+client base no_os
+client base no_io
+client base no_loadlib
+client base no_cpath
+client base two_loaders
+client base debug_trimmed
+client base registry_hidden
+client base state_fresh map1
+client base state_reset map2
+client base dump_is_bytecode
+client base bytecode_loadstring
+client base bytecode_load_whole
+client base bytecode_load_pieces
+client base bytecode_loadfile
+client base bytecode_dofile
+client base bytecode_require
+client base bytecode_include
+client base gamedir_known
+client base outside_plain
+client base outside_dotdot
+client base outside_backslash
+client base outside_mixedcase
+client base outside_absolute
+client base outside_absdotdot
+client base outside_absforward
+client base outside_above
+client base outside_windows
+client base outside_unc
+client base outside_unc_forward
+client base outside_device
+client base outside_driverel
+client base outside_rooted
+client base outside_stream
+client base outside_trailingdot
+client base outside_notlua
+client base outside_nonlua_inside
+client base outside_dofile
+client base outside_require
+client base outside_include
+client base stdin_loadfile
+client base stdin_dofile
+client base include_from_c
+client base require_module
+client base include_relative
+client base include_dotdot_inside
+client base loadfile_relative
+client base loadfile_absolute
+client after cpp_bytecode_not_run
+client after cpp_outside_not_run

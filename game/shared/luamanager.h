@@ -320,6 +320,9 @@ void       luasrc_init_gameui (void);
 void       luasrc_shutdown_gameui (void);
 #endif
 
+// Writes to lua_debug.log, unless lua_debug_log is 0.
+void       luasrc_log (lua_State *L, const char *format, ...);
+
 void       luasrc_init (void);
 void       luasrc_shutdown (void);
 

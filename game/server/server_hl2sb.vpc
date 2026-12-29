@@ -18,6 +18,8 @@ $Project "Server (HL2SB)"
 	$Folder "Lua"
 	{
 		$File	"$SRCDIR\game\shared\lsrcinit.cpp"
+		$File	"$SRCDIR\game\shared\lualog.cpp"
+		$File	"$SRCDIR\game\shared\lualog.h"
 		$File	"$SRCDIR\game\shared\luamanager.cpp"
 		$File	"$SRCDIR\game\shared\luamanager.h"
 		$File	"$SRCDIR\game\shared\luasrclib.h"

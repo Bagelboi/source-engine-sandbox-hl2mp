@@ -20,6 +20,7 @@
 #endif // HL2SB_LUA_FULL
 #include "luamanager.h"
 #include "luasrclib.h"
+#include "lualog.h"
 #ifdef CLIENT_DLL
 #include "luasandbox.h"
 #endif
@@ -44,6 +45,116 @@ static void luasrc_openbit (lua_State *L) {
   lua_pushcfunction(L, luaopen_bit);
   lua_pushstring(L, "bit");
   lua_call(L, 1, 0);
+}
+
+// client and server share the value, the one DLL or the other registers first
+static ConVar lua_debug_log( "lua_debug_log", "1", 0, "Write Lua output, errors and script runs to lua_debug.log in the game folder." );
+
+#ifdef CLIENT_DLL
+// Tells the two client states apart. Coroutines share their state's registry.
+static const void *s_pGameUIRegistry = NULL;
+#endif
+
+static const char *luasrc_logtag (lua_State *L) {
+#ifdef CLIENT_DLL
+  if (L && s_pGameUIRegistry && lua_topointer(L, LUA_REGISTRYINDEX) == s_pGameUIRegistry)
+    return "gameui";
+  return "client";
+#else
+  return "server";
+#endif
+}
+
+void luasrc_log (lua_State *L, const char *format, ...) {
+  if (!lua_debug_log.GetBool())
+    return;
+  char text[4096];
+  va_list args;
+  va_start(args, format);
+  Q_vsnprintf(text, sizeof( text ), format, args);
+  va_end(args);
+
+  static bool bDirectorySet = false;
+  if (!bDirectorySet) {
+    bDirectorySet = true;
+#ifdef CLIENT_DLL
+    lualog_SetDirectory(engine->GetGameDirectory());
+#else
+    char gamePath[256];
+    engine->GetGameDir( gamePath, sizeof( gamePath ) );
+    lualog_SetDirectory(gamePath);
+#endif
+  }
+  lualog_Write(luasrc_logtag(L), text);
+}
+
+// Message handler for protected calls: records the error with a traceback and
+// hands the error object on unchanged.
+static int luasrc_traceback (lua_State *L) {
+  char text[4096];
+  const char *message = lua_tostring(L, 1);
+  Q_snprintf(text, sizeof( text ), "error: %s", message ? message : "(error object is not a string)");
+  lua_Debug ar;
+  for (int level = 1; level < 24 && lua_getstack(L, level, &ar); level++) {
+    lua_getinfo(L, "Snl", &ar);
+    char line[512];
+    Q_snprintf(line, sizeof( line ), "\n\t%s:%d: in %s %s", ar.short_src, ar.currentline,
+               ar.namewhat[0] ? ar.namewhat : ar.what, ar.name ? ar.name : "?");
+    Q_strncat(text, line, sizeof( text ), COPY_ALL_CHARACTERS);
+  }
+  luasrc_log(L, "%s", text);
+  lua_settop(L, 1);
+  return 1;
+}
+
+// lua_pcall with luasrc_traceback as the message handler. Errors that do not
+// reach the handler (syntax, memory) are recorded by luasrc_reporterror.
+static int luasrc_docall (lua_State *L, int nargs, int nresults) {
+  int base = lua_gettop(L) - nargs;
+  lua_pushcfunction(L, luasrc_traceback);
+  lua_insert(L, base);
+  int status = lua_pcall(L, nargs, nresults, base);
+  lua_remove(L, base);
+  return status;
+}
+
+static void luasrc_reporterror (lua_State *L, int status) {
+  const char *message = lua_isstring(L, -1) ? lua_tostring(L, -1) : "(error object is not a string)";
+  Warning( "%s\n", message );
+  if (status != LUA_ERRRUN)
+    luasrc_log(L, "error: %s", message);
+  lua_pop(L, 1);
+}
+
+static int luasrc_panic (lua_State *L) {
+  luasrc_log(L, "PANIC, unprotected error: %s", lua_isstring(L, -1) ? lua_tostring(L, -1) : "?");
+  return 0;
+}
+
+// require, wrapped to record which modules get run. A module that fails leaves
+// no "ok" line, its error is recorded by whoever called require.
+static int luasrc_require (lua_State *L) {
+  const char *name = luaL_checkstring(L, 1);
+  lua_settop(L, 1);
+  lua_getfield(L, LUA_REGISTRYINDEX, "_LOADED");
+  lua_getfield(L, -1, name);
+  bool loaded = lua_toboolean(L, -1) != 0;
+  lua_pop(L, 2);
+  if (!loaded)
+    luasrc_log(L, "require %s", name);
+  lua_pushvalue(L, lua_upvalueindex(1));
+  lua_pushvalue(L, 1);
+  lua_call(L, 1, 1);
+  if (!loaded)
+    luasrc_log(L, "require %s: ok", name);
+  return 1;
+}
+
+static void luasrc_hookstate (lua_State *L) {
+  lua_atpanic(L, luasrc_panic);
+  lua_getglobal(L, "require");
+  lua_pushcclosure(L, luasrc_require, 1);
+  lua_setglobal(L, "require");
 }
 
 #ifdef CLIENT_DLL
@@ -146,6 +257,8 @@ bool g_bLuaInitialized;
 static int luasrc_print (lua_State *L) {
   int n = lua_gettop(L);  /* number of arguments */
   int i;
+  char logged[4096];  /* the whole line, for lua_debug.log */
+  logged[0] = '\0';
   lua_getglobal(L, "tostring");
   for (i=1; i<=n; i++) {
     const char *s;
@@ -156,11 +269,16 @@ static int luasrc_print (lua_State *L) {
     if (s == NULL)
       return luaL_error(L, LUA_QL("tostring") " must return a string to "
                            LUA_QL("print"));
-    if (i>1) Msg("\t");
+    if (i>1) {
+      Msg("\t");
+      Q_strncat(logged, "\t", sizeof( logged ), COPY_ALL_CHARACTERS);
+    }
     Msg("%s", s);
+    Q_strncat(logged, s, sizeof( logged ), COPY_ALL_CHARACTERS);
     lua_pop(L, 1);  /* pop result */
   }
   Msg("\n");
+  luasrc_log(L, "print: %s", logged);
   return 0;
 }
 
@@ -280,6 +398,8 @@ void luasrc_setmodulepaths(lua_State *L) {
 #ifdef CLIENT_DLL
 void luasrc_init_gameui (void) {
   LGameUI = luaL_newstate();
+  s_pGameUIRegistry = lua_topointer(LGameUI, LUA_REGISTRYINDEX);
+  luasrc_log(LGameUI, "state init (" LUA_RELEASE ")");
 
   luasrc_openlibs_client(LGameUI);
   base_open(LGameUI);
@@ -302,6 +422,7 @@ void luasrc_init_gameui (void) {
 #endif // HL2SB_LUA_FULL
 
   luasrc_copyregistry(LGameUI);
+  luasrc_hookstate(LGameUI);
 }
 
 void luasrc_shutdown_gameui (void) {
@@ -309,8 +430,10 @@ void luasrc_shutdown_gameui (void) {
   ResetGameUIConCommandDatabase();
 #endif // HL2SB_LUA_FULL
 
+  luasrc_log(LGameUI, "state shutdown");
   lua_close(LGameUI);
   LGameUI = NULL;
+  s_pGameUIRegistry = NULL;
 }
 #endif
 
@@ -320,6 +443,7 @@ void luasrc_init (void) {
   g_bLuaInitialized = true;
 
   L = lua_open();
+  luasrc_log(L, "state init (" LUA_RELEASE ")");
 
 #ifdef CLIENT_DLL
   luasrc_openlibs_client(L);
@@ -339,6 +463,7 @@ void luasrc_init (void) {
 #ifdef CLIENT_DLL
   luasrc_copyregistry(L);
 #endif
+  luasrc_hookstate(L);
 
   Msg( "Lua initialized (" LUA_VERSION ")\n" );
 }
@@ -366,25 +491,28 @@ void luasrc_shutdown (void) {
   lcf_close(L);
 #endif // HL2SB_LUA_FULL
 
+  luasrc_log(L, "state shutdown");
   lua_close(L);
   L = NULL;
 }
 
 LUA_API int luasrc_dostring (lua_State *L, const char *string) {
-  int iError = luaL_dostring(L, string);
-  if (iError != 0) {
-    Warning( "%s\n", lua_isstring(L, -1) ? lua_tostring(L, -1) : "(error object is not a string)" );
-    lua_pop(L, 1);
-  }
+  int iError = luaL_loadstring(L, string);
+  if (iError == 0)
+    iError = luasrc_docall(L, 0, LUA_MULTRET);
+  if (iError != 0)
+    luasrc_reporterror(L, iError);
   return iError;
 }
 
 LUA_API int luasrc_dofile (lua_State *L, const char *filename) {
-  int iError = luaL_dofile(L, filename);
-  if (iError != 0) {
-    Warning( "%s\n", lua_isstring(L, -1) ? lua_tostring(L, -1) : "(error object is not a string)" );
-    lua_pop(L, 1);
-  }
+  luasrc_log(L, "run %s", filename);
+  int iError = luaL_loadfile(L, filename);
+  if (iError == 0)
+    iError = luasrc_docall(L, 0, LUA_MULTRET);
+  luasrc_log(L, "run %s: %s", filename, iError == 0 ? "ok" : "failed");
+  if (iError != 0)
+    luasrc_reporterror(L, iError);
   return iError;
 }
 
@@ -419,11 +547,9 @@ LUA_API void luasrc_dofolder (lua_State *L, const char *path)
 }
 
 LUA_API int luasrc_pcall (lua_State *L, int nargs, int nresults, int errfunc) {
-  int iError = lua_pcall(L, nargs, nresults, errfunc);
-  if (iError != 0) {
-	Warning( "%s\n", lua_isstring(L, -1) ? lua_tostring(L, -1) : "(error object is not a string)" );
-	lua_pop(L, 1);
-  }
+  int iError = errfunc ? lua_pcall(L, nargs, nresults, errfunc) : luasrc_docall(L, nargs, nresults);
+  if (iError != 0)
+	luasrc_reporterror(L, iError);
   return iError;
 }
 

@@ -958,6 +958,7 @@ bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, 
 #ifdef LUA_SDK
 	// Add Lua environment
 	luasrc_init();
+	luasrc_log( L, "map %s", pMapName );
 
 	luasrc_dofolder( L, LUA_PATH_GAME_SHARED );
 	luasrc_dofolder( L, LUA_PATH_GAME_SERVER );
@@ -2699,6 +2700,11 @@ void CServerGameClients::ClientActive( edict_t *pEdict, bool bLoadGame )
 	CBasePlayer *pPlayer = ( CBasePlayer * )CBaseEntity::Instance( pEdict );
 	CSoundEnvelopeController::GetController().CheckLoopingSoundsForPlayer( pPlayer );
 	SceneManager_ClientActive( pPlayer );
+
+#ifdef LUA_SDK
+	if ( L && pPlayer )
+		luasrc_log( L, "client active: %s", pPlayer->GetPlayerName() );
+#endif
 
 	#if defined( TF_DLL )
 		Assert( pPlayer );

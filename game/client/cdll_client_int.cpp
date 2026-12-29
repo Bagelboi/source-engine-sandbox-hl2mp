@@ -1160,6 +1160,11 @@ void CHLClient::PostInit()
 		}
 	}
 #endif
+
+#ifdef LUA_SDK
+	// the game is up and takes console commands
+	luasrc_log( NULL, "client ready" );
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -1584,6 +1589,7 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 #ifdef LUA_SDK
 	// Add the Lua environment.
 	luasrc_init();
+	luasrc_log( L, "map %s", pMapName );
 
 	luasrc_dofolder( L, LUA_PATH_GAME_SHARED );
 	luasrc_dofolder( L, LUA_PATH_GAME_CLIENT );
@@ -1663,6 +1669,11 @@ void CHLClient::LevelInitPostEntity( )
 	IGameSystem::LevelInitPostEntityAllSystems();
 	C_PhysPropClientside::RecreateAll();
 	internalCenterPrint->Clear();
+
+#ifdef LUA_SDK
+	if ( L )
+		luasrc_log( L, "level loaded" );
+#endif
 }
 
 //-----------------------------------------------------------------------------
