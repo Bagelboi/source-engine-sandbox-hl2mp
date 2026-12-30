@@ -665,12 +665,21 @@ void CAI_BaseNPC::Ignite( float flFlameLifetime, bool bNPCOnly, float flSize, bo
 
 ConVar	ai_block_damage( "ai_block_damage","0" );
 
+#ifdef HL2SB
+ConVar sb_friendlyfire( "sb_friendlyfire", "1", FCVAR_NOTIFY,
+	"1: players and NPCs can hurt and kill NPCs that are friendly to them. 0: as in Half-Life 2, where citizens, Alyx, Barney and the like take no damage from their friends." );
+#endif
+
 bool CAI_BaseNPC::PassesDamageFilter( const CTakeDamageInfo &info )
 {
 	if ( ai_block_damage.GetBool() )
 		return false;
 	// FIXME: hook a friendly damage filter to the npc instead?
-	if ( (CapabilitiesGet() & bits_CAP_FRIENDLY_DMG_IMMUNE) && info.GetAttacker() && info.GetAttacker() != this )
+	if ( (CapabilitiesGet() & bits_CAP_FRIENDLY_DMG_IMMUNE) && info.GetAttacker() && info.GetAttacker() != this
+#ifdef HL2SB
+		&& !sb_friendlyfire.GetBool()
+#endif
+		)
 	{
 		// check attackers relationship with me
 		CBaseCombatCharacter *npcEnemy = info.GetAttacker()->MyCombatCharacterPointer();
@@ -2906,10 +2915,22 @@ void CAI_BaseNPC::PostMovement()
 //-----------------------------------------------------------------------------
 
 float g_AINextDisabledMessageTime;
+#ifdef HL2SB
+extern ConVar sb_ai_disabled;
+#endif
 extern bool IsInCommentaryMode( void );
 
 bool CAI_BaseNPC::PreThink( void )
 {
+#ifdef HL2SB
+	// the sandbox's own switch: no cheats and no message on everyone's screen
+	if ( sb_ai_disabled.GetBool() )
+	{
+		SetActivity( ACT_IDLE );
+		return false;
+	}
+#endif
+
 	// ----------------------------------------------------------
 	// Skip AI if its been disabled or networks haven't been
 	// loaded, and put a warning message on the screen

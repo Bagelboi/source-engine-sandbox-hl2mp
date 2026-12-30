@@ -132,6 +132,8 @@ Then type `map sb_field` in the console. Use `-game hl2mp` for plain Deathmatch.
 - With the tool gun, choose a tool in the **Tools** tab, then use left click, right click and reload.
 - Look at a surface near you before you spawn something; it appears where you aim.
 - Limits per player are console variables, for example `sbox_maxprops` (500) and `sbox_maxragdolls` (32).
+- The **NPCs** tab picks the weapon of the NPCs spawned next (Combine soldiers take no stunstick or crowbar, metrocops, Alyx and Barney no crowbar; creatures ignore the choice), and switches **NPC AI** off and on (host only; `sb_ai_disabled`, default 0, kept until the game is closed).
+- NPCs and players can hurt and kill friendly NPCs such as citizens, Alyx and Barney. `sb_friendlyfire 0` (default 1) makes them immune to their friends again, as in Half-Life 2.
 - Useful commands: `undo`, `hl2sb_save <name>`, `hl2sb_load <name>`.
 
 If Q does nothing, type `bind q +buildmenu` in the console.

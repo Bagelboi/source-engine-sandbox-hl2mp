@@ -680,6 +680,15 @@ A model without collision data gets a box of its bounds as its body (class `sb_b
 a `prop_physics`). If it is flat or huge it becomes an effect (`sb_effect`): no collision, moved only by the
 physics gun, which takes it by its origin (a green halo while that gun is out).
 
+`SBLists.npcweapons` are the weapons the menu offers for NPCs, `SBLists.npcarms[ npc id ]` those each NPC can use
+(no entry: it holds none). `SB.NPCWeapon( info, choice )` returns what to give, or nil and why not; an unusable
+choice gives the usual weapon, a name not in the list is refused. The menu request `ai 1` / `ai 0` (host only)
+sets `sb_ai_disabled` (default 0, replicated): NPCs do not think, but can be damaged, removed and carried.
+`sb_friendlyfire` (default 1, server): NPCs can be hurt by their friends; 0 restores Half-Life 2's immunity.
+`sbox.NPCWeapon( npc )` returns the class and clip of its weapon, `sbox.PhysgunGrab( ply )` (server;
+`sbox.PhysgunGrab()` on the client) the entity, physics object and point the physics gun holds, and
+`sbox.PhysicsPositions( ent )` the positions of its physics objects.
+
 Limits per player are server console variables: `sbox_maxprops` 500, `sbox_maxragdolls` 32,
 `sbox_maxeffects` 100, `sbox_maxnpcs` 24, `sbox_maxsents` 50, `sbox_maxconstraints` 200,
 `sbox_maxanims` 16, and one for each kind of tool part. Near 1700 entities on the map nothing more

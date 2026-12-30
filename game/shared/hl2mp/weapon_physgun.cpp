@@ -74,6 +74,33 @@ static bool IsDraggableNPC( CBaseEntity *pEntity )
 
 class CWeaponGravityGun;
 
+#ifdef CLIENT_DLL
+// Where the beam ends on what is held. The server says where in the space of the
+// physics object held. For a prop that is the entity's space, but each physics
+// object of a ragdoll has its own: that of the first bone which moves with it.
+static void PhysgunHeldPoint( C_BaseEntity *pObject, int physicsBone, const Vector &local, Vector *pPoint )
+{
+#ifdef HL2SB
+	C_BaseAnimating *pAnimating = pObject->GetBaseAnimating();
+	if ( pAnimating && !Q_strcmp( pObject->GetClientClass()->m_pNetworkName, "CRagdollProp" ) )
+	{
+		CStudioHdr *pStudioHdr = pAnimating->GetModelPtr();
+		for ( int i = 0; pStudioHdr && i < pStudioHdr->numbones(); i++ )
+		{
+			if ( pStudioHdr->pBone( i )->physicsbone == physicsBone )
+			{
+				matrix3x4_t boneToWorld;
+				pAnimating->GetBoneTransform( i, boneToWorld );
+				VectorTransform( local, boneToWorld, *pPoint );
+				return;
+			}
+		}
+	}
+#endif
+	pObject->EntityToWorldSpace( local, pPoint );
+}
+#endif
+
 #ifdef HL2SB
 #include "sb_effects.h"
 #endif
@@ -509,6 +536,11 @@ public:
 	}
 
 	CBaseEntity *GetBeamEntity();
+
+#ifdef HL2SB
+	// what is held, its physics object, and where the beam ends on it
+	bool SB_GetGrab( CBaseEntity **ppObject, int *pPhysicsBone, Vector *pPoint );
+#endif
 
 private:
 	CNetworkVar( int, m_active );
@@ -1390,6 +1422,33 @@ void CWeaponGravityGun::SecondaryAttack( void )
 	return;
 }
 
+#ifdef HL2SB
+bool CWeaponGravityGun::SB_GetGrab( CBaseEntity **ppObject, int *pPhysicsBone, Vector *pPoint )
+{
+	CBaseEntity *pObject = m_hObject;
+	if ( !m_active || !pObject )
+		return false;
+	*ppObject = pObject;
+	*pPhysicsBone = m_physicsBone;
+#ifdef CLIENT_DLL
+	PhysgunHeldPoint( pObject, m_physicsBone, m_worldPosition, pPoint );
+#else
+	IPhysicsObject *pPhys = m_bDragNPC ? NULL : GetPhysObjFromPhysicsBone( pObject, m_physicsBone );
+	if ( pPhys )
+		pPhys->LocalToWorld( pPoint, m_worldPosition );
+	else
+		pObject->EntityToWorldSpace( m_worldPosition, pPoint );
+#endif
+	return true;
+}
+
+bool SB_PhysgunGrab( CBasePlayer *pPlayer, CBaseEntity **ppObject, int *pPhysicsBone, Vector *pPoint )
+{
+	CWeaponGravityGun *pGun = pPlayer ? dynamic_cast<CWeaponGravityGun *>( pPlayer->GetActiveWeapon() ) : NULL;
+	return pGun && pGun->SB_GetGrab( ppObject, pPhysicsBone, pPoint );
+}
+#endif
+
 #ifdef CLIENT_DLL
 //-----------------------------------------------------------------------------
 // Purpose: Third-person function call to render world model
@@ -1427,7 +1486,7 @@ int CWeaponGravityGun::DrawModel( int flags )
 		}
 		else
 		{
-			pObject->EntityToWorldSpace( m_worldPosition, &points[2] );
+			PhysgunHeldPoint( pObject, m_physicsBone, m_worldPosition, &points[2] );
 		}
 
 		Vector forward, right, up;
@@ -1517,7 +1576,7 @@ void CWeaponGravityGun::ViewModelDrawn( C_BaseViewModel *pBaseViewModel )
 	}
 	else
 	{
-		pObject->EntityToWorldSpace(m_worldPosition, &points[2]);
+		PhysgunHeldPoint( pObject, m_physicsBone, m_worldPosition, &points[2] );
 	}
 
 	Vector forward, right, up;

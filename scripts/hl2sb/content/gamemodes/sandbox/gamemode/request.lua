@@ -54,6 +54,14 @@ concommand.Create( "gm_undo", undo, "Undo the last thing you made" )
 
 SB.AddAction( "undo", function( ply ) return SB.Undo( ply ) end )
 SB.AddAction( "removeall", function( ply ) return SB.Cleanup( ply ) end )
+-- NPCs stop thinking, for everyone: the host only. "1" or "0"
+SB.AddAction( "ai", function( ply, args )
+  if ( not SB.IsHost( ply ) ) then return false, "only the host can turn NPC AI off" end
+  if ( args[ 1 ] ~= "0" and args[ 1 ] ~= "1" ) then return false, "bad request" end
+  cvar.FindVar( "sb_ai_disabled" ):SetValue( tonumber( args[ 1 ] ) )
+  return true, args[ 1 ] == "1" and "NPC AI off" or "NPC AI on"
+end, true )
+
 -- everyone's: the player hosting the game only
 SB.AddAction( "cleanup", function( ply )
   if ( not SB.IsHost( ply ) ) then return false, "only the host can clean up everything" end

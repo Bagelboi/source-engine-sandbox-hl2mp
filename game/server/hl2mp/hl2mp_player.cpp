@@ -138,6 +138,10 @@ const char *g_ppszRandomCombineModels[] =
 
 
 #define MAX_COMBINE_MODELS 4
+#ifdef HL2SB
+void SB_PlayerModelPath( const char *pModel, char *pOut, int nOutSize );
+#endif
+
 #define MODEL_CHANGE_INTERVAL 5.0f
 #define TEAM_CHANGE_INTERVAL 5.0f
 
@@ -308,6 +312,12 @@ void CHL2MP_Player::PickDefaultSpawnTeam( void )
 				const char *szModelName = NULL;
 				szModelName = engine->GetClientConVarValue( engine->IndexOfEdict( edict() ), "cl_playermodel" );
 
+#ifdef HL2SB
+				char path[MAX_PATH];
+				SB_PlayerModelPath( szModelName, path, sizeof( path ) );
+				szModelName = path;
+#endif
+
 				if ( ValidatePlayerModel( szModelName ) == false )
 				{
 					char szReturnString[512];
@@ -435,6 +445,23 @@ void CHL2MP_Player::PickupObject( CBaseEntity *pObject, bool bLimitMassAndSize )
 #endif
 }
 
+#ifdef HL2SB
+// The path of the player model that cl_playermodel asks for. The options page
+// sends "models//humans/..." and older configs hold "models/humans/...": both
+// mean the model under models/player/.
+void SB_PlayerModelPath( const char *pModel, char *pOut, int nOutSize )
+{
+	char file[MAX_PATH];
+	Q_strncpy( file, pModel, sizeof( file ) );
+	Q_FixSlashes( file, '/' );
+	V_FixDoubleSlashes( file );
+	if ( !Q_strnicmp( file, "models/", 7 ) && Q_strnicmp( file, "models/player/", 14 ) )
+		Q_snprintf( pOut, nOutSize, "models/player/%s", file + 7 );
+	else
+		Q_strncpy( pOut, file, nOutSize );
+}
+#endif
+
 bool CHL2MP_Player::ValidatePlayerModel( const char *pModel )
 {
 	int iModels = ARRAYSIZE( g_ppszRandomCitizenModels );
@@ -465,6 +492,12 @@ void CHL2MP_Player::SetPlayerTeamModel( void )
 {
 	const char *szModelName = NULL;
 	szModelName = engine->GetClientConVarValue( engine->IndexOfEdict( edict() ), "cl_playermodel" );
+
+#ifdef HL2SB
+	char path[MAX_PATH];
+	SB_PlayerModelPath( szModelName, path, sizeof( path ) );
+	szModelName = path;
+#endif
 
 	int modelIndex = modelinfo->GetModelIndex( szModelName );
 
@@ -530,23 +563,9 @@ void CHL2MP_Player::SetPlayerModel( void )
 	szModelName = engine->GetClientConVarValue( engine->IndexOfEdict( edict() ), "cl_playermodel" );
 
 #ifdef HL2SB
-	//Andrew; Map our requested player model to the new model/player path.
-	char file[_MAX_PATH];
-	char destpath[_MAX_PATH];
-	Q_strncpy( file, szModelName, sizeof(file) );
-	if ( Q_strnicmp( file, "models/player/", 14 ) )
-	{
-		char *substring = strstr( file, "models/" );
-		if ( substring )
-		{
-			// replace with new directory
-			const char *dirname = substring + strlen("models/");
-			*substring = 0;
-			// player
-			Q_snprintf( destpath, sizeof(destpath), "models/player/%s", dirname);
-			szModelName = destpath;
-		}
-	}
+	char path[MAX_PATH];
+	SB_PlayerModelPath( szModelName, path, sizeof( path ) );
+	szModelName = path;
 #endif
 
 	if ( ValidatePlayerModel( szModelName ) == false )

@@ -401,6 +401,32 @@ try {
 			Invoke-Suite server physeffect_after
 			Start-Sleep -Seconds 1
 			Invoke-Suite client physeffect_away
+
+			# the physgun on a ragdoll's head
+			Invoke-Suite server fixes_ragdoll
+			Start-Sleep -Seconds 4
+			Invoke-Suite server fixes_ragdoll_aim
+			Send-Game '+attack'
+			Start-Sleep -Seconds 2
+			Invoke-Suite server fixes_ragdoll_held
+			Invoke-Suite client fixes_ragdoll_client
+			Send-Game '-attack'
+			Start-Sleep -Seconds 1
+
+			# player models: two changes at once, then one that does not exist
+			Send-Game 'cl_playermodel models/humans/group03/male_02.mdl'
+			Send-Game 'cl_playermodel models/humans/group03/female_01.mdl'
+			Start-Sleep -Seconds 2
+			Invoke-Suite server fixes_model
+			Send-Game 'cl_playermodel models/player/no_such.mdl'
+			Start-Sleep -Seconds 2
+			Invoke-Suite server fixes_model_refused
+			Send-Game 'cl_playermodel models/player/combine_soldier.mdl'
+
+			# friendly fire, NPC weapons, the AI switch
+			Invoke-Suite server fixes_npc
+			Start-Sleep -Seconds 6
+			Invoke-Suite server fixes_npc_after
 		}
 
 		# scripted entities and weapons; the objects stay for the map change

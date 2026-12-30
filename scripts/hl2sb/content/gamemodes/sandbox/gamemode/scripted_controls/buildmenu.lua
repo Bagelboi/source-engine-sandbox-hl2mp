@@ -133,6 +133,21 @@ local function entries()
   return out
 end
 
+local function aiOff()
+  local var = cvar.FindVar( "sb_ai_disabled" )
+  return var ~= nil and var:GetInt() ~= 0
+end
+
+-- the weapons of the NPCs spawned next, as a list to pick from
+local function weaponList()
+  local out = {}
+  for _, id in ipairs( SBLists.npcweapons ) do
+    out[ #out + 1 ] = { text = SBLists.npcweaponnames[ id ], selected = SBMenu.npcweapon == id,
+                        action = function() SBMenu.npcweapon = id; SBMenu.weaponlist = false; SBMenu.page = 1 end }
+  end
+  return out
+end
+
 -- a paged grid. Returns nothing; also used by the other tabs.
 function CBuildMenu:Grid( list, columns, x, y, width )
   local per = columns * ROWS
@@ -232,9 +247,11 @@ end
 
 local function toolsTab( menu )
   local n = #SBLists.tools
-  local columns = n > ROWS and 2 or 1
+  -- two columns at most: the settings are to the right of them
+  local rows = math.max( ROWS, math.ceil( n / 2 ) )
+  local columns = n > rows and 2 or 1
   for i, t in ipairs( SBLists.tools ) do
-    local col, row = math.floor( ( i - 1 ) / ROWS ), ( i - 1 ) % ROWS
+    local col, row = math.floor( ( i - 1 ) / rows ), ( i - 1 ) % rows
     menu:Button( t.name, 8 + col * 104, 80 + row * 32, 104, 32, function() SBMenu.SelectTool( t.id ) end,
                  SBMenu.tool == t.id )
   end
@@ -286,7 +303,7 @@ function CBuildMenu:Update()
   self.icons = {}
   local width = 640 / #TABS
   for i, t in ipairs( TABS ) do
-    self:Button( t.name, ( i - 1 ) * width, 36, width, 32, function() SBMenu.tab = t.id; SBMenu.page = 1 end,
+    self:Button( t.name, ( i - 1 ) * width, 36, width, 32, function() SBMenu.tab = t.id; SBMenu.page = 1; SBMenu.weaponlist = false end,
                  SBMenu.tab == t.id )
   end
   self:Button( "Undo", 510, 80, 122, 32, function() Send( "undo" ) end )
@@ -303,15 +320,21 @@ function CBuildMenu:Update()
   if ( special ) then
     special( self )
   else
-    if ( ICONTABS[ SBMenu.tab ] ) then
+    if ( SBMenu.tab == "npc" and SBMenu.weaponlist ) then
+      self:Grid( weaponList(), 2, 8, 80, 494 )
+    elseif ( ICONTABS[ SBMenu.tab ] ) then
       self:Icons( entries(), 8, 80, 496 )
     else
       self:Grid( entries(), COLUMNS, 8, 80, 494 )
     end
     if ( SBMenu.tab == "npc" ) then
-      local weapon = SBMenu.npcweapon:gsub( "weapon_", "" )
-      self:Button( "Weapon: " .. weapon, 270, 404, 232, 28,
-                   function() SBMenu.npcweapon = cycle( SBLists.npcweapons, SBMenu.npcweapon ) end )
+      local open = SBMenu.weaponlist
+      self:Button( open and "Back to the NPCs" or "Weapon: " .. SBLists.npcweaponnames[ SBMenu.npcweapon ] .. " ...",
+                   270, 404, 232, 28, function() SBMenu.weaponlist = not open; SBMenu.page = 1 end )
+      -- shows how it is, which the host may have changed
+      self.aiShown = aiOff()
+      self:Button( self.aiShown and "NPC AI: OFF" or "NPC AI: on", 510, 232, 122, 32,
+                   function() Send( "ai", aiOff() and "0" or "1" ) end )
     end
   end
 
@@ -331,6 +354,7 @@ end
 
 function CBuildMenu:Paint()
   SBProps.Poll( self )
+  if ( SBMenu.tab == "npc" and self.aiShown ~= aiOff() ) then self:Update() end
   for _, i in ipairs( self.icons or {} ) do
     sbox.DrawModelIcon( i.model, i.x, i.y, i.size )
   end

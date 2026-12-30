@@ -154,7 +154,23 @@ SBLists.npc = {
 }
 
 -- the choices of the NPC tab and the NPC spawner tool ("default": as above)
-SBLists.npcweapons = { "default", "none", "weapon_pistol", "weapon_smg1", "weapon_ar2", "weapon_shotgun", "weapon_stunstick" }
+SBLists.npcweapons = { "default", "none", "weapon_pistol", "weapon_smg1", "weapon_ar2", "weapon_shotgun",
+  "weapon_annabelle", "weapon_stunstick", "weapon_crowbar" }
+SBLists.npcweaponnames = { default = "Default", none = "None", weapon_pistol = "Pistol", weapon_smg1 = "SMG",
+  weapon_ar2 = "Pulse rifle", weapon_shotgun = "Shotgun", weapon_annabelle = "Annabelle",
+  weapon_stunstick = "Stunstick", weapon_crowbar = "Crowbar" }
+
+-- What each NPC that holds weapons can really use, as tried in the game. The
+-- crossbow, RPG and .357 are not offered: no NPC ever fires them. NPCs that are
+-- not listed hold no weapon, and the choice is ignored for them.
+local function arms( ... )
+  local t = { weapon_pistol = true, weapon_smg1 = true, weapon_ar2 = true, weapon_shotgun = true, weapon_annabelle = true }
+  for _, v in ipairs( { ... } ) do t[ v ] = true end
+  return t
+end
+local citizens, soldiers, officers = arms( "weapon_stunstick", "weapon_crowbar" ), arms(), arms( "weapon_stunstick" )
+SBLists.npcarms = { citizen = citizens, rebel = citizens, medic = citizens, soldier = soldiers, elite = soldiers,
+  shotgunner = soldiers, police = officers, alyx = officers, barney = officers }
 
 -- scripted weapons are added to these by themselves
 SBLists.weapon = {

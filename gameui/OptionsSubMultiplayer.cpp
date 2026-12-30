@@ -1533,10 +1533,13 @@ void FindVMTFilesInFolder( const char *pFolder, const char *pFolderName, CLabele
 				
 				displayname[ strlen( displayname ) - 4 ] = 0;
 				
-				if ( CORRECT_PATH_SEPARATOR == texturepath[0] )
-				    cb->AddItem( displayname, texturepath + 1 ); // ignore the initial "/" in texture path
-				else
-				    cb->AddItem( displayname, texturepath );
+				// the folders are joined with "/", so the name starts with one on
+				// every system. Left in, the command reads "models//...", and the
+				// console takes "//" for the start of a comment.
+				const char *pszItem = texturepath;
+				while ( *pszItem == '/' || *pszItem == '\\' )
+					pszItem++;
+				cb->AddItem( displayname, pszItem );
 
 
 				char realname[ 512 ];

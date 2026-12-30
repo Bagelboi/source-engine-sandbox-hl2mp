@@ -634,6 +634,53 @@ static int sbox_FindEffect( lua_State *L )
 	return 1;
 }
 
+bool SB_PhysgunGrab( CBasePlayer *pPlayer, CBaseEntity **ppObject, int *pPhysicsBone, Vector *pPoint );
+
+// sbox.PhysgunGrab( player ) -> entity, physics object (from 0), the point on it
+// that the beam holds; nothing if the physgun holds nothing
+static int sbox_PhysgunGrab( lua_State *L )
+{
+	CBaseEntity *pObject;
+	int bone;
+	Vector point;
+	if ( !SB_PhysgunGrab( luaL_checkplayer( L, 1 ), &pObject, &bone, &point ) )
+		return 0;
+	lua_pushentity( L, pObject );
+	lua_pushinteger( L, bone );
+	lua_pushvector( L, point );
+	return 3;
+}
+
+// sbox.PhysicsPositions( entity ) -> where each of its physics objects is; the
+// n-th is physics object n-1
+static int sbox_PhysicsPositions( lua_State *L )
+{
+	IPhysicsObject *list[VPHYSICS_MAX_OBJECT_LIST_COUNT];
+	int count = luaL_checkentity( L, 1 )->VPhysicsGetObjectList( list, ARRAYSIZE( list ) );
+	lua_createtable( L, count, 0 );
+	for ( int i = 0; i < count; i++ )
+	{
+		Vector position;
+		list[i]->GetPosition( &position, NULL );
+		lua_pushvector( L, position );
+		lua_rawseti( L, -2, i + 1 );
+	}
+	return 1;
+}
+
+// sbox.NPCWeapon( npc ) -> the class of the weapon it holds and the rounds in
+// it; nothing if it holds none
+static int sbox_NPCWeapon( lua_State *L )
+{
+	CBaseCombatCharacter *p = luaL_checkentity( L, 1 )->MyCombatCharacterPointer();
+	CBaseCombatWeapon *pWeapon = p ? p->GetActiveWeapon() : NULL;
+	if ( !pWeapon )
+		return 0;
+	lua_pushstring( L, pWeapon->GetClassname() );
+	lua_pushinteger( L, pWeapon->m_iClip1 );
+	return 2;
+}
+
 // sbox.SetBodygroups( entity, "B010000000" ): a digit for each body group
 static int sbox_SetBodygroups( lua_State *L )
 {
@@ -663,6 +710,9 @@ static const luaL_Reg sboxlib[] =
 	{ "InitBoxPhysics", sbox_InitBoxPhysics },
 	{ "IsMapEntity", sbox_IsMapEntity },
 	{ "ModelInfo", sbox_ModelInfo },
+	{ "NPCWeapon", sbox_NPCWeapon },
+	{ "PhysgunGrab", sbox_PhysgunGrab },
+	{ "PhysicsPositions", sbox_PhysicsPositions },
 	{ "ModelKey", sbox_ModelKey },
 	{ "Models", sbox_Models },
 	{ "RemoveClutter", sbox_RemoveClutter },

@@ -34,6 +34,7 @@
 #include "luamanager.h"
 #include "luasrclib.h"
 #include "lbaseentity_shared.h"
+#include "mathlib/lvector.h"
 #include "view.h"
 #include "view_scene.h"
 #include <vgui_controls/TextEntry.h>
@@ -654,6 +655,22 @@ static int sbox_EntityByIndex( lua_State *L )
 	return 1;
 }
 
+bool SB_PhysgunGrab( CBasePlayer *pPlayer, CBaseEntity **ppObject, int *pPhysicsBone, Vector *pPoint );
+
+// sbox.PhysgunGrab() -> entity, physics object, where this client ends the beam
+static int sbox_PhysgunGrab( lua_State *L )
+{
+	CBaseEntity *pObject;
+	int bone;
+	Vector point;
+	if ( !SB_PhysgunGrab( C_BasePlayer::GetLocalPlayer(), &pObject, &bone, &point ) )
+		return 0;
+	lua_pushentity( L, pObject );
+	lua_pushinteger( L, bone );
+	lua_pushvector( L, point );
+	return 3;
+}
+
 static const luaL_Reg sboxlib[] =
 {
 	{ "AnimTarget", sbox_AnimTarget },
@@ -665,6 +682,7 @@ static const luaL_Reg sboxlib[] =
 	{ "HideSearchBox", sbox_HideSearchBox },
 	{ "IconState", sbox_IconState },
 	{ "ModelKey", sbox_ModelKey },
+	{ "PhysgunGrab", sbox_PhysgunGrab },
 	{ "Models", sbox_Models },
 	{ "SearchBox", sbox_SearchBox },
 	{ "SearchText", sbox_SearchText },

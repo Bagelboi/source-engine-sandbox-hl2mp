@@ -76,7 +76,7 @@ local function create( info, cat, pos, ang, weapon )
   end
   for k, v in pairs( info.keys or {} ) do ent:KeyValue( k, v ) end
   if ( cat == "npc" ) then
-    if ( not weapon or weapon == "default" ) then weapon = info.weapon end
+    if ( not weapon ) then weapon = info.weapon end
     if ( weapon and weapon ~= "none" ) then ent:KeyValue( "additionalequipment", weapon ) end
   end
   ent:SetAbsOrigin( pos )
@@ -92,6 +92,16 @@ local function create( info, cat, pos, ang, weapon )
   return ent
 end
 
+-- The weapon to give the NPC of entry info when choice is asked for: the choice,
+-- or nil for what it has anyway; and why the choice was not followed.
+function SB.NPCWeapon( info, choice )
+  if ( not choice or choice == "default" ) then return nil end
+  local arms = SBLists.npcarms[ info.id ]
+  if ( not arms ) then return nil end
+  if ( choice == "none" or arms[ choice ] ) then return choice end
+  return nil, info.name .. " cannot use the " .. SBLists.npcweaponnames[ choice ]:lower() .. ": spawned with the usual weapon"
+end
+
 -- Creates entry id of category cat at pos. opts: weapon, group, place (the
 -- normal of the surface at pos, to put it on that surface).
 -- Returns the record, or nil and why not.
@@ -104,7 +114,9 @@ function SB.SpawnObject( ply, cat, id, pos, ang, opts )
   local ok, why = SB.CheckLimit( ply, cat )
   if ( not ok ) then return nil, why end
 
-  local ent = precaching( create, info, cat, pos, ang, opts.weapon )
+  local weapon, note
+  if ( cat == "npc" ) then weapon, note = SB.NPCWeapon( info, opts.weapon ) end
+  local ent = precaching( create, info, cat, pos, ang, weapon )
   if ( not IsValid( ent ) ) then return nil, "could not create it" end
   if ( info.model and cat ~= "npc" and cat ~= "effect" and not ent:VPhysicsGetObject() ) then
     UTIL.Remove( ent )
@@ -118,9 +130,10 @@ function SB.SpawnObject( ply, cat, id, pos, ang, opts )
                 math.max( -mins.z * n.z, -maxs.z * n.z, 0 )
     ent:Teleport( pos + n * ( out + 1 ), ang, Vector( 0, 0, 0 ) )
   end
+  if ( note and IsValid( ply ) ) then UTIL.ClientPrint( ply, 4, note ) end
   ent.sb_owner = SB.Owner( ply )
   return SB.Add( { t = "obj", cat = cat, id = id, ent = ent, ents = {}, owner = ent.sb_owner,
-                   group = opts.group or SB.NewGroup(), weapon = opts.weapon } )
+                   group = opts.group or SB.NewGroup(), weapon = weapon } )
 end
 
 -- where the player looks: a trace result, or nil

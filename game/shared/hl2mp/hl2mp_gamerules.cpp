@@ -58,6 +58,12 @@
 	#include "hl2mp_bot_temp.h"
 #endif
 
+#ifdef HL2SB
+// replicated: the NPC tab of everyone's spawn menu shows it
+ConVar sb_ai_disabled( "sb_ai_disabled", "0", FCVAR_REPLICATED | FCVAR_NOTIFY,
+	"1: NPCs stand still and do not think. They can still be damaged, removed and carried." );
+#endif
+
 extern void respawn(CBaseEntity *pEdict, bool fCopyCorpse);
 
 extern bool FindInList( const char **pStrings, const char *pToFind );
@@ -1184,6 +1190,11 @@ void CHL2MPRules::DeathNotice( CBasePlayer *pVictim, const CTakeDamageInfo &info
 
 }
 
+#if defined( HL2SB ) && !defined( CLIENT_DLL )
+// in hl2mp_player.cpp
+void SB_PlayerModelPath( const char *pModel, char *pOut, int nOutSize );
+#endif
+
 void CHL2MPRules::ClientSettingsChanged( CBasePlayer *pPlayer )
 {
 #if defined ( LUA_SDK )
@@ -1203,28 +1214,15 @@ void CHL2MPRules::ClientSettingsChanged( CBasePlayer *pPlayer )
 	const char *szModelName = engine->GetClientConVarValue( engine->IndexOfEdict( pPlayer->edict() ), "cl_playermodel" );
 
 #ifdef HL2SB
-	//Andrew; Map our requested player model to the new model/player path.
-	char file[_MAX_PATH];
-	char destpath[_MAX_PATH];
-	Q_strncpy( file, szModelName, sizeof(file) );
-	if ( Q_strnicmp( file, "models/player/", 14 ) )
-	{
-		char *substring = strstr( file, "models/" );
-		if ( substring )
-		{
-			// replace with new directory
-			const char *dirname = substring + strlen("models/");
-			*substring = 0;
-			// player
-			Q_snprintf( destpath, sizeof(destpath), "models/player/%s", dirname);
-			szModelName = destpath;
-		}
-	}
+	char path[MAX_PATH];
+	SB_PlayerModelPath( szModelName, path, sizeof( path ) );
+	szModelName = path;
 #endif
 
 	//If we're different.
 	if ( stricmp( szModelName, pCurrentModel ) )
 	{
+#ifndef HL2SB	// a sandbox: change the model as often as you like
 		//Too soon, set the cvar back to what it was.
 		//Note: this will make this function be called again
 		//but since our models will match it'll just skip this whole dealio.
@@ -1239,6 +1237,7 @@ void CHL2MPRules::ClientSettingsChanged( CBasePlayer *pPlayer )
 			ClientPrint( pHL2Player, HUD_PRINTTALK, szReturnString );
 			return;
 		}
+#endif
 
 		if ( HL2MPRules()->IsTeamplay() == false )
 		{

@@ -1,0 +1,47 @@
+{
+  "port": 5005,
+  "backend": "kitten",
+  "fallback": [ "kitten", "piper", "espeak", "sapi" ],
+  "max_restarts": 3,
+  "keep_minutes": 20,
+  "kitten": {
+    "python": "%USERPROFILE%\\garrys_job_venv\\Scripts\\python.exe",
+    "model": "KittenML/kitten-tts-nano-0.8-int8",
+    "speed": 1.0,
+    "voices": [ "Jasper", "Bella", "Bruno", "Hugo", "Luna" ]
+  },
+  "piper": {
+    "path": "%USERPROFILE%\\piper\\piper.exe",
+    "model": "%USERPROFILE%\\piper\\en_US-libritts_r-medium.onnx",
+    "speakers": [ 0, 1, 2, 3, 4 ]
+  },
+  "espeak": {
+    "path": "C:\\Program Files\\eSpeak NG\\espeak-ng.exe",
+    "voices": [
+      { "voice": "en-us+m1", "pitch": 50, "speed": 175 },
+      { "voice": "en-us+f3", "pitch": 60, "speed": 170 },
+      { "voice": "en-gb+m3", "pitch": 35, "speed": 150 },
+      { "voice": "en-us+m7", "pitch": 25, "speed": 160 },
+      { "voice": "en-gb+f4", "pitch": 65, "speed": 185 }
+    ]
+  },
+  "sapi": {
+    "voices": [
+      { "name": "", "rate": 0 },
+      { "name": "", "rate": 2 },
+      { "name": "", "rate": -2 },
+      { "name": "", "rate": 1 },
+      { "name": "", "rate": -1 }
+    ]
+  },
+  "deepinfra": {
+    "url": "https://api.deepinfra.com/v1/audio/speech",
+    "model": "hexgrad/Kokoro-82M",
+    "voices": [ "am_michael", "af_heart", "am_fenrir", "bf_emma", "af_bella" ]
+  },
+  "openai": {
+    "url": "https://api.openai.com/v1/audio/speech",
+    "model": "",
+    "voices": [ "onyx", "nova", "echo", "fable", "alloy" ]
+  }
+}

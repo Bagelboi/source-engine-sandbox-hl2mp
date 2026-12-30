@@ -1,0 +1,12 @@
+-- the ragdoll has come to rest: look down at its head (server)
+include("testlib_load.lua")
+local T = LUATEST
+local ply = UTIL.PlayerByIndex(1)
+local head = (FIX_RAGDOLL:GetBonePosition(FIX_RAGDOLL:LookupBone("ValveBiped.Bip01_Head1")))
+ply:SetMoveType(8)
+ply:SetAbsOrigin(head + Vector(-25, 0, 40))
+ply:SetAbsVelocity(Vector(0, 0, 0))
+local angles = QAngle()
+mathlib.VectorAngles(head - ply:Weapon_ShootPosition(), angles)
+ply:SnapEyeAngles(angles)
+T.done("fixes_ragdoll_aim")
