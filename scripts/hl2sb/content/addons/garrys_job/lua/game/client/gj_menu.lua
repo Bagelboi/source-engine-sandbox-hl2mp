@@ -1,6 +1,5 @@
 -- Garry's Job (client): the menu, console command gj_menu. Long texts go to and
--- from the server through the bridge's mailbox, commands through
--- engine.RequestSandbox.  PENDING-LUA.md #3
+-- from the server with sbnet, commands with engine.RequestSandbox.
 
 if ( not _CLIENT ) then return end
 
@@ -9,47 +8,22 @@ require( "hook" )
 
 GJC = GJC or {}
 
--- done( ok, body )
-function GJC.Bridge( method, path, body, done )
-  local function finish( ok, answer )
-    if ( done ) then
-      local good, err = pcall( done, ok, answer )
-      if ( not good ) then dbg.Warning( "[garrys_job] " .. tostring( err ) .. "\n" ) end
-    end
-  end
-  local queued, why = HTTP{
-    url = GJ_CONFIG.bridge.url .. path, method = method, body = body,
-    type = "text/plain; charset=utf-8",
-    headers = { [ GJ_CONFIG.bridge.header ] = "1" }, timeout = 10,
-    success = function( code, answer ) finish( code == 200, answer ) end,
-    failed = function( reason ) finish( false, reason ) end,
-  }
-  if ( not queued ) then finish( false, why ) end
-end
-
 function GJC.Command( cmd, arg )
   if ( arg ) then engine.RequestSandbox( "gj", cmd, arg ) else engine.RequestSandbox( "gj", cmd ) end
 end
 
 -- hand a long text to the server
 function GJC.Send( what, text, done )
-  GJC.Bridge( "PUT", "/doc/c_" .. what, text, function( ok, why )
-    if ( ok ) then
-      GJC.Command( "push", what )
-      if ( done ) then done() end
-    else
-      Derma_Message( "The bridge is not reachable (" .. tostring( why ) .. ").\nRun bridge/start_bridge.cmd and type " ..
-                     "sb_http_allow_local 1 in the console.", "Garry's Job" )
-    end
-  end )
+  local ok, why = sbnet.SendToServer( "gj_doc", what .. "\n" .. text )
+  if ( not ok ) then Derma_Message( "Could not send it (" .. tostring( why ) .. ").", "Garry's Job" ) return end
+  if ( done ) then done() end
 end
 
 local frame
 local ui = {}
 local dirty = {}                      -- field name -> time of the last key
 local setting = false
-local polling, nextpoll, datarev = false, 0, nil
-local nexthello = 0
+local data, state               -- the last the server sent
 
 local function setText( entry, text )
   if ( entry:GetValue() == text ) then return end
@@ -89,9 +63,13 @@ local function screenplay( lines )
   return table.concat( out, "\n" )
 end
 
-local function showState( state )
-  ui.status:SetText( "State: " .. tostring( state.state ) .. "   question " .. tostring( state.questions or 0 ) .. "/" ..
-                     tostring( state.max or 0 ) .. "   " .. tostring( state.status or "" ) )
+local function showState()
+  if ( not state ) then return end
+  local status = "State: " .. tostring( state.state ) .. "   question " .. tostring( state.questions or 0 ) .. "/" ..
+                 tostring( state.max or 0 ) .. "   " .. tostring( state.status or "" )
+  if ( state.missing ) then status = status .. "\n" .. state.missing
+  else status = status .. "\nVoice: " .. tostring( state.voice ) end
+  ui.status:SetText( status )
   ui.panel:SetText( table.concat( state.panel or {}, ",   " ) )
   local text = screenplay( state.lines )
   if ( text ~= ui.logtext ) then
@@ -101,12 +79,14 @@ local function showState( state )
   end
 end
 
-local function showData( data )
-  datarev = data.rev
+local function showData()
+  if ( not data ) then return end
   if ( not dirty.desc and not ui.desc:HasFocus() ) then setText( ui.desc, data.desc or "" ) end
   if ( not dirty.resume and not ui.resume:HasFocus() ) then setText( ui.resume, data.resume or "" ) end
   if ( not ui.link:HasFocus() ) then setText( ui.link, data.link or "" ) end
   ui.provider:SetValue( data.provider or "" )
+  ui.voice:SetValue( data.voice or "" )
+  ui.stt:SetValue( data.stt or "" )
   ui.history:Clear()
   local entries = data.history or {}
   for i = #entries, 1, -1 do
@@ -117,36 +97,18 @@ local function showData( data )
   end
 end
 
-local function poll()
-  flush( false )
-  local now = gpGlobals.realtime()
-  if ( polling or now < nextpoll ) then return end
-  nextpoll = now + 1
-  polling = true
-  local window = frame
-  GJC.Bridge( "GET", "/doc/state", nil, function( ok, body )
-    polling = false
-    if ( not IsValid( window ) or window ~= frame ) then return end
-    if ( not ok ) then
-      ui.status:SetText( "Bridge not reachable: run bridge/start_bridge.cmd and set sb_http_allow_local 1" )
-      -- a bridge started just now is empty: ask the server to fill it again
-      if ( gpGlobals.realtime() >= nexthello ) then
-        nexthello = gpGlobals.realtime() + 5
-        GJC.Command( "hello" )
-      end
-      return
-    end
-    local state = util.JSONToTable( body )
-    if ( not state ) then return end
-    showState( state )
-    if ( state.datarev ~= datarev ) then
-      GJC.Bridge( "GET", "/doc/data", nil, function( got, text )
-        local data = got and util.JSONToTable( text )
-        if ( data and IsValid( window ) and window == frame ) then showData( data ) end
-      end )
-    end
-  end )
-end
+sbnet.Receive( "gj_state", function( _, text )
+  state = util.JSONToTable( text ) or state
+  if ( IsValid( frame ) ) then showState() end
+end )
+
+sbnet.Receive( "gj_data", function( _, text )
+  data = util.JSONToTable( text ) or data
+  if ( IsValid( frame ) ) then showData() end
+end )
+
+-- what the server last sent
+function GJC.Data() return data end
 
 local function page( sheet, name )
   local panel = vgui.Create( "DPanel", sheet )
@@ -185,7 +147,7 @@ end
 
 local function open()
   if ( IsValid( frame ) ) then frame:Remove() end
-  ui, dirty, datarev, polling = {}, {}, nil, false
+  ui, dirty = {}, {}
 
   frame = vgui.Create( "DFrame" )
   frame:SetTitle( "Garry's Job" )
@@ -214,11 +176,34 @@ local function open()
   ui.provider:AddChoice( "deepinfra" )
   ui.provider.OnSelect = function( _, index, value ) GJC.Command( "provider", value ) end
 
+  local function choice( parent, list, command )
+    local box = vgui.Create( "DComboBox", parent )
+    for _, name in ipairs( list ) do box:AddChoice( name ) end
+    box.OnSelect = function( _, index, value ) GJC.Command( command, value ) end
+    return box
+  end
+  local inputs = row( talk )
+  local function label( text )
+    local l = vgui.Create( "DLabel", inputs )
+    l:Dock( LEFT )
+    l:SetWide( 90 )
+    l:SetText( text )
+  end
+  label( "Their voice:" )
+  ui.voice = choice( inputs, GJ_CONFIG.voice.order, "voice" )
+  ui.voice:Dock( LEFT )
+  ui.voice:SetWide( 120 )
+  ui.voice:DockMargin( 0, 0, 16, 0 )
+  label( "Your speech:" )
+  ui.stt = choice( inputs, GJ_CONFIG.speech_to_text.order, "stt" )
+  ui.stt:Dock( LEFT )
+  ui.stt:SetWide( 120 )
+
   ui.status = vgui.Create( "DLabel", talk )
   ui.status:Dock( TOP )
   ui.status:SetWrap( true )
   ui.status:SetTall( 34 )
-  ui.status:SetText( "Waiting for the bridge..." )
+  ui.status:SetText( "Waiting for the server..." )
   ui.panel = vgui.Create( "DLabel", talk )
   ui.panel:Dock( TOP )
   ui.panel:SetTall( 18 )
@@ -234,7 +219,7 @@ local function open()
   send:Dock( RIGHT )
   send:SetWide( 90 )
   say:Dock( FILL )
-  say:SetPlaceholderText( "Your answer (or use the chat)" )
+  say:SetPlaceholderText( "Your answer (or use the chat, or hold the key bound to +gj_talk)" )
   say.OnEnter = submit
 
   ui.log = vgui.Create( "RichText", talk )
@@ -279,13 +264,14 @@ local function open()
                     tostring( e.transcript ) )
   end
 
+  showState()
+  showData()
   GJC.Command( "hello" )
-  nextpoll, nexthello = 0, 0
 end
 
 hook.add( "Think", "garrys_job_menu", function()
   if ( not IsValid( frame ) ) then return end
-  local ok, err = pcall( poll )
+  local ok, err = pcall( flush, false )
   if ( not ok ) then dbg.Warning( "[garrys_job] " .. tostring( err ) .. "\n" ) end
 end )
 

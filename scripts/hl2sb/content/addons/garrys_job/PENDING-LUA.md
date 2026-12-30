@@ -83,7 +83,16 @@ Either of:
   blend times.
 - Limits: the layer and sequence checks `SetLayer` already does.
 
-## 6. Sitting without a vehicle. Priority: low
+## 6. A removal callback for scripted entities. Priority: low
+
+- `function ENT:OnRemove() end` (server and client), as in Garry's Mod.
+- Removes: the per tick `IsValid` checks that clean up figures and seats (`removeNPC` in `gj_npc.lua`, `think`
+  in `gj_seats.lua`).
+- Where: `game/shared/basescripted.cpp`, `UpdateOnRemove`.
+- Limits: errors must not stop the removal; no spawning of the same class from inside it.
+
+# DON'T IMPLEMENT OR ADD (JUST KEEPING HERE FOR DOCUMENTATION'S SAKE)
+## 7. Sitting without a vehicle. Priority: low 
 
 - `ply:Sit( pos, ang, parent? )`, `ply:StandUp()`, `ply:IsSitting()` (server). No `EnterVehicle` or sit
   function is bound in `game/server/lplayer.cpp`.
@@ -91,14 +100,6 @@ Either of:
   `m_afButtonPressed`, so the same +use would leave again) and the eye height arithmetic.
 - Where: `game/server/lplayer.cpp` and `game/server/hl2mp/hl2mp_player.cpp`.
 - Limits: standing up must find a free spot; released on death, disconnect and removal of the parent.
-
-## 7. A removal callback for scripted entities. Priority: low
-
-- `function ENT:OnRemove() end` (server and client), as in Garry's Mod.
-- Removes: the per tick `IsValid` checks that clean up figures and seats (`removeNPC` in `gj_npc.lua`, `think`
-  in `gj_seats.lua`).
-- Where: `game/shared/basescripted.cpp`, `UpdateOnRemove`.
-- Limits: errors must not stop the removal; no spawning of the same class from inside it.
 
 ## 8. Scripted entities with a face and layers. Priority: low
 

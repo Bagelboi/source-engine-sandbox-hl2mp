@@ -2,8 +2,52 @@
 -- must never hold an API key (keys go in addons/garrys_job/garrys_job_keys.cfg).
 
 GJ_CONFIG = {
-  -- the helper of bridge/start_bridge.cmd; the port must match bridge_config.json
+  -- the optional helper of bridge/start_bridge.cmd, only for the voices "kitten",
+  -- "piper" and "espeak"; the port must match bridge_config.json
   bridge = { url = "http://localhost:5005", header = "X-GJ-Bridge" },
+
+  -- who speaks, also set in the menu: "windows", "deepinfra", "elevenlabs" (paid),
+  -- "kitten", "piper", "espeak" (bridge). Anything that fails falls back to windows
+  voice = {
+    backend = "windows",
+    order = { "windows", "deepinfra", "elevenlabs", "kitten", "piper", "espeak" },
+    -- one for each of the five voices of the models below
+    windows = { rates = { 0, 2, -2, 1, -1 } },
+    deepinfra = {
+      url = "https://api.deepinfra.com/v1/audio/speech",
+      model = "hexgrad/Kokoro-82M",
+      voices = { "am_michael", "af_heart", "am_fenrir", "bf_emma", "af_bella" },
+    },
+    elevenlabs = {
+      url = "https://api.elevenlabs.io/v1/text-to-speech/",    -- the voice id follows
+      model = "eleven_flash_v2_5",                             -- low latency
+      format = "wav_22050",                                    -- must be a WAV or OGG format
+      -- voice ids, one for each of the five voices below: male, female, male, male,
+      -- female. These are ElevenLabs' replacements for its default voices, which end
+      -- on December 31, 2026. Use any voice id of your own account here
+      voices = {
+        "gOupLcAkjEnguROwi4oS",     -- Darian
+        "OZ0L6eISlOejga3XjDFt",     -- Talia
+        "6WwXjDDEMyNmFG95zycZ",     -- Eldrin
+        "AaOhDHYJ1XLZk74lXhdE",     -- Caleb
+        "g7LVvkPWALzPxOQbF6OE",     -- Jade
+      },
+    },
+  },
+
+  -- spoken answers (bind a key to +gj_talk), also set in the menu
+  speech_to_text = {
+    backend = "deepinfra",          -- "openai", "deepinfra", "elevenlabs" or "local"
+    order = { "openai", "deepinfra", "elevenlabs", "local" },
+    max_seconds = 30,               -- of one answer
+    timeout = 60,
+    openai = { url = "https://api.openai.com/v1/audio/transcriptions", model = "gpt-transcribe" },
+    deepinfra = { url = "https://api.deepinfra.com/v1/audio/transcriptions", model = "openai/whisper-large-v3-turbo" },
+    elevenlabs = { url = "https://api.elevenlabs.io/v1/speech-to-text", model = "scribe_v3" },
+    -- a whisper.cpp whisper-server you started yourself, see the README; only
+    -- addresses of this computer are used
+    ["local"] = { url = "http://127.0.0.1:8080/inference" },
+  },
 
   llm = {
     provider = "openai",            -- "openai" or "deepinfra", also set in the menu
@@ -36,7 +80,9 @@ GJ_CONFIG = {
   },
 
   npc = {
-    -- voice: which of the five voices of bridge_config.json speaks for the model
+    health = 100,
+    ragdoll_seconds = 10,           -- then the body is removed
+    -- voice: which of the five voices speaks for the model
     models = {
       { model = "models/humans/group01/male_07.mdl",   voice = 1 },
       { model = "models/humans/group01/female_01.mdl", voice = 2 },
@@ -115,11 +161,11 @@ GJ_CONFIG = {
       "models/props_c17/chair_office01a.mdl",
       "models/props_c17/chair02a.mdl",
     },
-    yaw = 0,                -- turn the sitter against the chair's own angle
+    -- which way a chair's front is, where it is not the model's +X
+    model_yaw = { ["models/props_c17/chair_office01a.mdl"] = 90 },
     npc_forward = 16,       -- the sitting sequences reach back from where they stand
     approach = 34,          -- where an NPC walks to before sitting down
     eye_height = 46,        -- a seated player's eyes above the floor
-    player_view_yaw = 90,   -- "straight ahead" inside the invisible pod
     pod_model = "models/vehicles/prisoner_pod_inner.mdl",
     pod_script = "scripts/vehicles/prisoner_pod.txt",
   },

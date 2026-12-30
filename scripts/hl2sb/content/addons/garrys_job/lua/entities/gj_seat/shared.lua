@@ -16,3 +16,8 @@ function ENT:Use( activator )
   if ( _CLIENT or not GJ or not GJ.SeatUse ) then return end
   GJ.SeatUse( self, activator )
 end
+
+function ENT:OnRemove()
+  if ( _CLIENT or not GJ or GJ.closing or not GJ.SeatRemoved ) then return end
+  GJ.SeatRemoved( self )
+end

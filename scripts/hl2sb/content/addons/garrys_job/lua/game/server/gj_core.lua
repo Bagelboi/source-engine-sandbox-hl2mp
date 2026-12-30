@@ -1,4 +1,5 @@
--- Garry's Job (server): timers, saved files, the bridge and console commands.
+-- Garry's Job (server): timers, saved files, the menu's messages and console
+-- commands.
 
 require( "hook" )
 require( "concommand" )
@@ -48,7 +49,7 @@ function GJ.Host()
   return nil
 end
 
--- chat lines to the host, cut into pieces a user message can hold.  PENDING-LUA.md #3
+-- chat lines to the host, cut into pieces a chat line can hold
 function GJ.Tell( text )
   local ply = GJ.Host()
   text = tostring( text ):gsub( "[\r\n]+", " " ):gsub( "^#", " " )
@@ -99,7 +100,13 @@ function GJ.Cut( text, limit )
   return text:sub( 1, limit )
 end
 
-GJ.data = { desc = "", resume = "", code = "", link = "", provider = "openai", history = {} }
+GJ.data = { desc = "", resume = "", code = "", link = "", provider = "openai", history = {},
+            voice = "windows", stt = "deepinfra" }
+
+local function known( list, value )
+  for _, v in ipairs( list ) do if ( v == value ) then return true end end
+  return false
+end
 
 local dirty = {}
 local saveat
@@ -113,9 +120,18 @@ function GJ.Load()
   data.history = type( history ) == "table" and history or {}
   local settings = util.JSONToTable( GJ.ReadFile( DATA .. "/settings.json" ) or "" )
   data.provider = GJ_CONFIG.llm.provider
+  data.voice = GJ_CONFIG.voice.backend
+  data.stt = GJ_CONFIG.speech_to_text.backend
   if ( type( settings ) == "table" ) then
     if ( GJ_CONFIG.llm.providers[ settings.provider ] ) then data.provider = settings.provider end
     if ( type( settings.link ) == "string" ) then data.link = settings.link end
+    if ( known( GJ_CONFIG.voice.order, settings.voice ) ) then data.voice = settings.voice end
+    -- saved by an earlier version
+    if ( settings.voice == "openai" ) then
+      data.voice = "windows"
+      GJ.notice = "Garry's Job: the OpenAI voice was removed, Windows voices are used."
+    end
+    if ( known( GJ_CONFIG.speech_to_text.order, settings.stt ) ) then data.stt = settings.stt end
   end
 end
 
@@ -127,7 +143,8 @@ function GJ.Save()
   if ( dirty.code ) then writeFile( "code.txt", data.code ) end
   if ( dirty.history ) then writeFile( "history.json", util.TableToJSON( data.history, true ) or "[]" ) end
   if ( dirty.settings ) then
-    writeFile( "settings.json", util.TableToJSON( { provider = data.provider, link = data.link }, true ) or "{}" )
+    writeFile( "settings.json", util.TableToJSON( { provider = data.provider, link = data.link,
+                                                     voice = data.voice, stt = data.stt }, true ) or "{}" )
   end
   dirty = {}
 end
@@ -139,29 +156,10 @@ function GJ.Changed( what )
   GJ.PublishData()
 end
 
--- the bridge ----------------------------------------------------------------
+-- the menu ------------------------------------------------------------------
 
--- done( ok, body, code ). ok means an answer with status 200.
-function GJ.Bridge( method, path, body, done )
-  local queued, why = HTTP{
-    url = GJ_CONFIG.bridge.url .. path, method = method, body = body,
-    type = "application/json",
-    headers = { [ GJ_CONFIG.bridge.header ] = "1" }, timeout = 15,
-    success = function( code, answer )
-      if ( done ) then GJ.Safe( done, code == 200, answer, code ) end
-    end,
-    failed = function( reason )
-      if ( done ) then GJ.Safe( done, false, reason, 0 ) end
-    end,
-  }
-  if ( not queued and done ) then GJ.Safe( done, false, why, 0 ) end
-end
-
--- There are no net messages: the menu reads two documents from the bridge,
--- "state" and "data".  PENDING-LUA.md #3
+-- the client gets "gj_state" (the interview) and "gj_data" (what is saved)
 local publish = { state = false, data = false }
-local sending = {}
-local datarev = 0
 local nextpublish = 0
 
 function GJ.PublishState() publish.state = true end
@@ -169,44 +167,51 @@ function GJ.PublishState() publish.state = true end
 function GJ.PublishData()
   publish.data = true
   publish.state = true
-  datarev = datarev + 1
 end
 
 local function document( name )
+  local data = GJ.data
   if ( name == "data" ) then
-    local data = GJ.data
-    -- the newest interviews, as many as fit
+    -- the newest interviews, as many as fit in a message
     local history, size = {}, #data.desc + #data.resume + #data.code
     for i = #data.history, 1, -1 do
       local e = data.history[ i ]
       size = size + #( e.desc or "" ) + #( e.resume or "" ) + #( e.feedback or "" ) + #( e.transcript or "" )
-      if ( size > 180000 ) then break end
+      if ( size > 150000 ) then break end
       table.insert( history, 1, e )
     end
-    return { rev = datarev, desc = data.desc, resume = data.resume, code = data.code, link = data.link,
-             provider = data.provider, history = history }
+    return { desc = data.desc, resume = data.resume, code = data.code, link = data.link,
+             provider = data.provider, voice = data.voice, stt = data.stt, history = history }
   end
   local state = GJ.InterviewState and GJ.InterviewState() or {}
-  state.datarev = datarev
+  state.voice = GJ.VoiceStatus and GJ.VoiceStatus() or ""
+  state.missing = GJ.Missing()
   return state
 end
 
 local function runPublish()
   local now = gpGlobals.curtime()
   if ( now < nextpublish ) then return end
-  nextpublish = now + 0.5
+  nextpublish = now + 0.25
+  local host = GJ.Host()
+  if ( not host ) then return end
+  if ( GJ.notice ) then
+    GJ.Tell( GJ.notice )
+    GJ.notice = nil
+  end
   for name, wanted in pairs( publish ) do
-    if ( wanted and not sending[ name ] ) then
+    if ( wanted ) then
       local body = util.TableToJSON( document( name ) )
       publish[ name ] = false
-      if ( body ) then
-        sending[ name ] = true
-        GJ.Bridge( "PUT", "/doc/" .. name, body, function()
-          sending[ name ] = false
-        end )
-      end
+      if ( body and not sbnet.Send( host, "gj_" .. name, body ) ) then publish[ name ] = true end
     end
   end
+end
+
+-- what the interview lacks here, or nil
+function GJ.Missing()
+  if ( sbaudio and sbaudio.PlayData and sbox.PlayGesture ) then return nil end
+  return "sb_extras.dll is not installed: text only, without voice, gestures or push-to-talk"
 end
 
 -- a model for a scripted entity ----------------------------------------------
@@ -241,34 +246,40 @@ hook.add( "Think", "garrys_job_core", function()
 end )
 
 hook.add( "LevelShutdown", "garrys_job_core", function()
+  GJ.closing = true       -- the entities' OnRemove has nothing left to tidy
   if ( GJ.Shutdown ) then GJ.Safe( GJ.Shutdown ) end
   GJ.Safe( GJ.Save )
 end )
 
 -- requests from the menu -----------------------------------------------------
 
+-- long texts: "<what>\n<text>". Only the host's are taken
 local documents = { desc = true, resume = true, code = true, link = true, say = true }
 
--- the client put a long text in the bridge: fetch it.  PENDING-LUA.md #3
-local function pull( what )
-  GJ.Bridge( "GET", "/doc/c_" .. what, nil, function( ok, text )
-    if ( not ok ) then GJ.Tell( "Garry's Job: could not get the text from the bridge" ) return end
-    local data, limits = GJ.data, GJ_CONFIG.limits
-    if ( what == "say" ) then
-      GJ.Answer( GJ.Cut( text, 2000 ) )
-    elseif ( what == "link" ) then
-      data.link = GJ.Cut( text:gsub( "%s", "" ), 2000 )
-      GJ.Changed( "settings" )
-      GJ.FetchDetails( data.link )
-    elseif ( what == "code" ) then
-      data.code = GJ.Cut( text, limits.code )
-      GJ.Changed( "code" )
-    else
-      data[ what ] = GJ.Cut( text, limits.document )
-      GJ.Changed( what )
-    end
-  end )
-end
+sbnet.Receive( "gj_doc", function( ply, message )
+  if ( not GJ.IsHost( ply ) ) then return end
+  local what, text = message:match( "^(%a+)\n(.*)$" )
+  if ( not what or not documents[ what ] ) then return end
+  local data, limits = GJ.data, GJ_CONFIG.limits
+  if ( what == "say" ) then
+    GJ.Answer( GJ.Cut( text, 2000 ) )
+  elseif ( what == "link" ) then
+    data.link = GJ.Cut( text:gsub( "%s", "" ), 2000 )
+    GJ.Changed( "settings" )
+    GJ.FetchDetails( data.link )
+  elseif ( what == "code" ) then
+    data.code = GJ.Cut( text, limits.code )
+    GJ.Changed( "code" )
+  else
+    data[ what ] = GJ.Cut( text, limits.document )
+    GJ.Changed( what )
+  end
+end )
+
+-- the computer's Submit: after its "gj_doc", which arrives first
+sbnet.Receive( "gj_submit", function( ply )
+  if ( GJ.IsHost( ply ) ) then GJ.SubmitCode() end
+end )
 
 local controls = {
   start = function() GJ.Start() end,
@@ -282,12 +293,15 @@ local function action( ply, args )
   local cmd, arg = args[ 1 ], args[ 2 ]
   if ( controls[ cmd ] ) then
     controls[ cmd ]()
-  elseif ( cmd == "push" and documents[ arg ] ) then
-    pull( arg )
-  elseif ( cmd == "submit" ) then
-    GJ.SubmitCode()
   elseif ( cmd == "provider" and GJ_CONFIG.llm.providers[ arg ] ) then
     GJ.data.provider = arg
+    GJ.Changed( "settings" )
+  elseif ( cmd == "voice" and known( GJ_CONFIG.voice.order, arg ) ) then
+    GJ.data.voice = arg
+    GJ.VoiceReset()
+    GJ.Changed( "settings" )
+  elseif ( cmd == "stt" and known( GJ_CONFIG.speech_to_text.order, arg ) ) then
+    GJ.data.stt = arg
     GJ.Changed( "settings" )
   elseif ( cmd == "hello" ) then
     GJ.PublishData()

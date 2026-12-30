@@ -151,6 +151,9 @@ IUploadGameStats *gamestatsuploader = NULL;
 #ifdef LUA_SDK
 #include "luamanager.h"
 #include "mountaddons.h"
+#ifdef HL2SB
+#include "sb_net.h"
+#endif
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -2716,6 +2719,10 @@ void CServerGameClients::ClientActive( edict_t *pEdict, bool bLoadGame )
 	
 	::ClientActive( pEdict, bLoadGame );
 
+#ifdef HL2SB
+	SB_NetPlayerActive( ENTINDEX( pEdict ) );
+#endif
+
 	// If we just loaded from a save file, call OnRestore on valid entities
 	EndRestoreEntities();
 
@@ -2777,6 +2784,10 @@ void CServerGameClients::ClientSpawned( edict_t *pPlayer )
 void CServerGameClients::ClientDisconnect( edict_t *pEdict )
 {
 	extern bool	g_fGameOver;
+
+#ifdef HL2SB
+	SB_NetPlayerGone( ENTINDEX( pEdict ) );
+#endif
 
 	CBasePlayer *player = ( CBasePlayer * )CBaseEntity::Instance( pEdict );
 	if ( player )
@@ -3284,6 +3295,16 @@ void CServerGameClients::ClientCommandKeyValues( edict_t *pEntity, KeyValues *pK
 {
 	if ( !pKeyValues )
 		return;
+
+#ifdef HL2SB
+	// who sent it is what the engine says, nothing in the message
+	CBaseEntity *pSender = pEntity ? CBaseEntity::Instance( pEntity ) : NULL;
+	if ( pSender && pSender->IsPlayer() && FStrEq( pKeyValues->GetName(), "sbnet" ) )
+	{
+		SB_NetClientData( pSender->entindex(), pKeyValues->GetString( "d" ) );
+		return;
+	}
+#endif
 
 	if ( g_pGameRules )
 	{

@@ -18,6 +18,7 @@ class CBaseScriptedTrigger : public CBaseTrigger
 public:
 	void ScriptedThink( void );
 	void Spawn( void );
+	virtual void UpdateOnRemove( void );
 
 	virtual bool PassesTriggerFilters( CBaseEntity *pOther );
 	virtual void StartTouch( CBaseEntity *pOther );

@@ -12,6 +12,7 @@
 #include "lbaseentity_shared.h"
 #include "mathlib/lvector.h"
 #include "recipientfilter.h"
+#include "sb_extras_core.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -63,6 +64,24 @@ static void Recipients( lua_State *L, int index, CRecipientFilter &filter )
 	}
 }
 
+// the players for the sb_extras module, with the rules of sbaudio.Play
+int SB_AudioCheckPlayers( lua_State *L, int idx, int *players, int most )
+{
+	CRecipientFilter filter;
+	Recipients( L, idx, filter );
+	int count = MIN( filter.GetRecipientCount(), most );
+	for ( int i = 0; i < count; i++ )
+		players[i] = filter.GetRecipientIndex( i );
+	return count;
+}
+
+// numbers are shared with sbaudio.Play, so Stop means one sound
+int SB_AudioNextId()
+{
+	s_nSound = s_nSound % 30000 + 1;
+	return s_nSound;
+}
+
 // returns the number that stops it
 static int sbaudio_Play( lua_State *L )
 {
@@ -99,7 +118,7 @@ static int sbaudio_Play( lua_State *L )
 
 	CRecipientFilter filter;
 	Recipients( L, 3, filter );
-	s_nSound = s_nSound % 30000 + 1;
+	SB_AudioNextId();
 	Send( L, filter, s_nSound, url, gpGlobals->curtime + delay, b3D, pos, entity, volume );
 	lua_pushinteger( L, s_nSound );
 	return 1;
@@ -112,6 +131,12 @@ static int sbaudio_Stop( lua_State *L )
 	int id = luaL_optint( L, 1, 0 );
 	CRecipientFilter filter;
 	Recipients( L, 2, filter );
+	// sounds still on their way through the module
+	int players[ MAX_PLAYERS ];
+	int count = MIN( filter.GetRecipientCount(), MAX_PLAYERS );
+	for ( int i = 0; i < count; i++ )
+		players[i] = filter.GetRecipientIndex( i );
+	SB_ExtrasAudioStop( id, players, count );
 	Send( L, filter, id, "", 0, false, vec3_origin, -1, 0 );
 	return 0;
 }

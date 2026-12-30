@@ -29,6 +29,7 @@ public:
 
 	void	ScriptedThink( void );
 	void	Spawn( void );
+	virtual void	UpdateOnRemove( void );
 	void	StartTouch( CBaseEntity *pOther );
 	void	Touch( CBaseEntity *pOther );
 	void	EndTouch( CBaseEntity *pOther );
@@ -57,6 +58,10 @@ private:
 	bool m_bUsable;
 #endif
 };
+
+// calls the script's OnRemove, if it has one
+void SB_CallOnRemove( CBaseEntity *pEntity );
+bool SB_IsRemovingClass( const char *className );
 
 #ifndef CLIENT_DLL
 void RegisterScriptedEntity( const char *szClassname );

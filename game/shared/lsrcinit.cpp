@@ -20,6 +20,7 @@
 // ported.
 #ifdef HL2SB
 #include "lhttp.h"
+#include "sb_net.h"
 #ifdef CLIENT_DLL
 LUALIB_API int (luaopen_cam) (lua_State *L);
 LUALIB_API int (luaopen_sbaudio_client) (lua_State *L);
@@ -94,6 +95,7 @@ static const luaL_Reg luasrclibs[] = {
   {"sbox", luaopen_sbox},
   {"sbface", luaopen_sbface},
   {"SBHttp", luaopen_SBHttp},
+  {"sbnet", luaopen_sbnet},
 #ifdef CLIENT_DLL
   {"cam", luaopen_cam},
   {"sound", luaopen_sbaudio_client},

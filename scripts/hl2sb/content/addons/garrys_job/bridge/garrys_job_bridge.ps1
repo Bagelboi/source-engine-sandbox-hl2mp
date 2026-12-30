@@ -1,17 +1,14 @@
-# Garry's Job bridge: a small HTTP helper on this computer only. It exists because
-# the game's Lua cannot do these things itself (see ..\PENDING-LUA.md).
-#   POST /speech {voice,text}   queues a WAV, answers {id,status}
-#   GET  /speech/<id>           {status: pending|done|failed, error, engine, note, loading}
-#   GET  /a/<id>.wav            the WAV (no header needed: the game's audio loader sends none)
-#   PUT/GET/DELETE /doc/<name>  a mailbox in memory for long texts
-# Everything but the WAV needs the header X-GJ-Bridge, which a web page cannot send
-# to another origin without a preflight, and no CORS header is ever answered.
+# Garry's Job bridge: an optional small HTTP helper on this computer only, for the
+# voices that are programs of their own: Kitten TTS, Piper and eSpeak NG. The game
+# speaks Windows, DeepInfra and ElevenLabs voices itself.
+#   POST /speech {voice,text,engine}  queues a WAV, answers {id,status}
+#   GET  /speech/<id>                 {status: pending|done|failed, error, engine, loading}
+#   GET  /a/<id>.wav                  the WAV
+# Everything needs the header X-GJ-Bridge, which a web page cannot send to another
+# origin without a preflight, and no CORS header is ever answered.
 #
-# Voices: the backend of bridge_config.json, then the engines of "fallback". The
-# paid ones (deepinfra, openai) are only used when chosen as the backend.
-# OpenAI's tts-1, tts-1-hd and gpt-4o-mini-tts are reported to shut down on
-# January 6, 2027, so no OpenAI speech model is built in. JSON cannot hold
-# comments: put a current model in bridge_config.json under openai.model.
+# Voices: the engine asked for, then the others of "fallback". When none works the
+# game falls back to the Windows voices.
 param([string]$Config = (Join-Path $PSScriptRoot 'bridge_config.json'))
 
 $ErrorActionPreference = 'Stop'
@@ -19,17 +16,15 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::InputEncoding = New-Object Text.UTF8Encoding($false) } catch {}
 $cfg = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
 $port = [int]$cfg.port
-$known = @('kitten', 'piper', 'espeak', 'sapi', 'deepinfra', 'openai')
+$known = @('kitten', 'piper', 'espeak')
 $backend = [string]$cfg.backend
-if ($known -notcontains $backend) { throw "unknown backend '$backend'" }
+if ($known -notcontains $backend) { $backend = 'kitten' }
 $maxRestarts = [int]$cfg.max_restarts
 
-# the chosen one first, then the free ones in the configured order
+# the configured one first, then the others in the configured order
 $chain = @($backend)
 foreach ($name in @($cfg.fallback)) {
-	if ($known -contains $name -and $name -ne 'deepinfra' -and $name -ne 'openai' -and $chain -notcontains $name) {
-		$chain += [string]$name
-	}
+	if ($known -contains $name -and $chain -notcontains $name) { $chain += [string]$name }
 }
 
 $temp = Join-Path ([IO.Path]::GetTempPath()) 'garrys_job_bridge'
@@ -38,9 +33,7 @@ New-Item -ItemType Directory -Force $temp | Out-Null
 Get-ChildItem -LiteralPath $temp -File | Where-Object { $_.Name -match '^gj_[0-9a-f]{32}\.(wav|txt)$' } |
 	Remove-Item -Force -ErrorAction SilentlyContinue
 
-$MaxDoc = 256KB
 $MaxSpeech = 8KB
-$docs = @{}
 $jobs = @{}
 $queue = New-Object System.Collections.Queue
 $script:active = $null
@@ -52,15 +45,6 @@ function Expand-ConfigPath([string]$path) {
 	$path = [Environment]::ExpandEnvironmentVariables($path)
 	if ($path -and -not [IO.Path]::IsPathRooted($path)) { $path = Join-Path $PSScriptRoot $path }
 	return $path
-}
-
-function Get-ApiKey([string]$provider) {
-	$file = Join-Path (Split-Path $PSScriptRoot -Parent) 'garrys_job_keys.cfg'
-	if (-not (Test-Path -LiteralPath $file)) { return $null }
-	foreach ($line in Get-Content -LiteralPath $file) {
-		if ($line -match '^\s*(\w+)\s*=\s*(\S+)\s*$' -and $Matches[1] -eq $provider) { return $Matches[2] }
-	}
-	return $null
 }
 
 function Get-EspeakPath {
@@ -86,13 +70,6 @@ function Get-Problem([string]$name) {
 			if (-not (Test-Path -LiteralPath "$model.json")) { return 'piper voice .onnx.json not found' }
 		}
 		'espeak' { if (-not (Get-EspeakPath)) { return 'eSpeak NG not found' } }
-		'sapi' {
-			try { Add-Type -AssemblyName System.Speech } catch { return 'no Windows speech' }
-		}
-		default {
-			if (-not (Get-ApiKey $name)) { return "no $name key in garrys_job_keys.cfg" }
-			if (-not $cfg.$name.model) { return "no $name.model in bridge_config.json" }
-		}
 	}
 	return ''
 }
@@ -134,44 +111,6 @@ function Send-Line($process, $value) {
 	$process.StandardInput.BaseStream.Flush()
 }
 
-# speech that blocks (Windows voices, web requests) runs in its own runspace and
-# returns '' or what went wrong
-$sapiWorker = {
-	param($voice, $textFile, $outFile)
-	try {
-		$ErrorActionPreference = 'Stop'
-		Add-Type -AssemblyName System.Speech
-		$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
-		try {
-			if ($voice.name) { $synth.SelectVoice([string]$voice.name) }
-			$synth.Rate = [int]$voice.rate
-			$format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050,
-				[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
-			$synth.SetOutputToWaveFile($outFile, $format)
-			$synth.Speak([IO.File]::ReadAllText($textFile, [Text.Encoding]::UTF8))
-		}
-		finally { $synth.Dispose() }
-		return ''
-	}
-	catch { return [string]$_.Exception.Message }
-}
-
-$cloudWorker = {
-	param($url, $model, $voice, $textFile, $outFile, $key)
-	try {
-		$ErrorActionPreference = 'Stop'
-		[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-		$ProgressPreference = 'SilentlyContinue'
-		$body = @{ model = $model; voice = $voice; response_format = 'wav'
-			input = [IO.File]::ReadAllText($textFile, [Text.Encoding]::UTF8) } | ConvertTo-Json -Compress
-		Invoke-WebRequest -Uri $url -Method Post -UseBasicParsing -TimeoutSec 60 -OutFile $outFile `
-			-Headers @{ Authorization = "Bearer $key" } -ContentType 'application/json; charset=utf-8' `
-			-Body ([Text.Encoding]::UTF8.GetBytes($body))
-		return ''
-	}
-	catch { return [string]$_.Exception.Message }
-}
-
 function Set-Deadline($run, [int]$seconds) { $run.deadline = (Get-Date).AddSeconds($seconds) }
 
 # gives the job to a loaded persistent engine
@@ -197,7 +136,7 @@ function Start-Attempt([string]$id, [string]$name) {
 	$engine = $engines[$name]
 	$job.engine = $name
 	$job.loading = $false
-	$run = @{ id = $id; engine = $name; state = ''; read = $null; process = $null; shell = $null; handle = $null; deadline = Get-Date }
+	$run = @{ id = $id; engine = $name; state = ''; read = $null; process = $null; deadline = Get-Date }
 	$script:active = $run
 	Remove-Item -LiteralPath $job.file -Force -ErrorAction SilentlyContinue
 
@@ -232,28 +171,13 @@ function Start-Attempt([string]$id, [string]$name) {
 		$run.state = 'exit'
 		Set-Deadline $run 30
 	}
-	else {
-		$voice = Get-Voice $name $job.number
-		$shell = [PowerShell]::Create()
-		if ($name -eq 'sapi') {
-			[void]$shell.AddScript($sapiWorker.ToString()).AddArgument($voice).AddArgument($job.textFile).AddArgument($job.file)
-		}
-		else {
-			[void]$shell.AddScript($cloudWorker.ToString()).AddArgument([string]$cfg.$name.url).AddArgument([string]$cfg.$name.model).
-				AddArgument([string]$voice).AddArgument($job.textFile).AddArgument($job.file).AddArgument((Get-ApiKey $name))
-		}
-		$run.shell = $shell
-		$run.handle = $shell.BeginInvoke()
-		$run.state = 'shell'
-		Set-Deadline $run 70
-	}
 }
 
 # the next engine of the chain that has not been tried for this job
 function Start-Next([string]$id) {
 	$job = $jobs[$id]
 	$script:active = $null
-	foreach ($name in $chain) {
+	foreach ($name in @(@($job.first) + $chain)) {
 		if ($job.tried -contains $name) { continue }
 		$job.tried += $name
 		$problem = Get-Problem $name
@@ -291,7 +215,6 @@ function Stop-Attempt([string]$why, [bool]$kill, [bool]$fatal) {
 	if ($kill) {
 		Stop-Engine $run.engine
 		if ($run.process) { try { $run.process.Kill() } catch {} }
-		if ($run.shell) { try { [void]$run.shell.BeginStop($null, $null) } catch {} }
 	}
 	if ($fatal -or $engine.failures -ge $maxRestarts) { $engine.disabled = "given up: $why" }
 	$jobs[$run.id].reasons += "$($run.engine): $why"
@@ -326,8 +249,9 @@ function Complete-Attempt {
 	if ($problem) { Stop-Attempt $problem $false $false; return }
 	$engines[$run.engine].failures = 0
 	$job.status = 'done'
-	if ($run.engine -eq $backend) { Set-Note "using $($run.engine)" }
-	else { Set-Note ("using $($run.engine) instead of $backend (" + ($job.reasons -join '; ') + ')') }
+	$job.engine = $run.engine
+	if ($run.engine -eq $job.first) { Set-Note "using $($run.engine)" }
+	else { Set-Note ("using $($run.engine) instead of $($job.first) (" + ($job.reasons -join '; ') + ')') }
 	Remove-Item -LiteralPath $job.textFile -Force -ErrorAction SilentlyContinue
 	$script:active = $null
 }
@@ -374,16 +298,6 @@ function Step-Active {
 		if ($run.process.ExitCode -eq 0) { Complete-Attempt }
 		else { Stop-Attempt "it ended with code $($run.process.ExitCode)" $false $false }
 	}
-	elseif ($run.state -eq 'shell') {
-		if (-not $run.handle.IsCompleted) {
-			if ($late) { Stop-Attempt 'it took too long' $true $false }
-			return
-		}
-		try { $problem = [string]($run.shell.EndInvoke($run.handle) | Select-Object -Last 1) }
-		catch { $problem = [string]$_.Exception.Message }
-		$run.shell.Dispose()
-		if ($problem) { Stop-Attempt $problem $false $false } else { Complete-Attempt }
-	}
 }
 
 function Update-Jobs {
@@ -406,11 +320,12 @@ function Update-Jobs {
 	}
 }
 
-function New-Speech([int]$number, [string]$text) {
+function New-Speech([int]$number, [string]$text, [string]$first) {
+	if ($known -notcontains $first) { $first = $backend }
 	$id = [Guid]::NewGuid().ToString('N')
 	$textFile = Join-Path $temp "gj_$id.txt"
 	[IO.File]::WriteAllText($textFile, ($text -replace '[\x00-\x1f]+', ' '), (New-Object Text.UTF8Encoding($false)))
-	$jobs[$id] = @{ status = 'pending'; error = ''; engine = ''; loading = $false; number = $number; textFile = $textFile
+	$jobs[$id] = @{ status = 'pending'; error = ''; engine = ''; first = $first; loading = $false; number = $number; textFile = $textFile
 		file = (Join-Path $temp "gj_$id.wav"); tried = @(); reasons = @(); made = Get-Date }
 	$queue.Enqueue($id)
 	return $id
@@ -453,17 +368,17 @@ function Invoke-Request($context) {
 	$method = $request.HttpMethod
 	$path = $request.Url.AbsolutePath
 
+	if ($request.Headers['X-GJ-Bridge'] -ne '1') {
+		Send-Json $response 403 @{ error = 'refused' }
+		return
+	}
+
 	if ($method -eq 'GET' -and $path -cmatch '^/a/([0-9a-f]{32})\.wav$') {
 		$job = $jobs[$Matches[1]]
 		if ($job -and $job.status -eq 'done' -and (Test-Path -LiteralPath $job.file)) {
 			Send-Bytes $response 200 ([IO.File]::ReadAllBytes($job.file)) 'audio/wav'
 		}
 		else { Send-Json $response 404 @{ error = 'no such audio' } }
-		return
-	}
-
-	if ($request.Headers['X-GJ-Bridge'] -ne '1') {
-		Send-Json $response 403 @{ error = 'refused' }
 		return
 	}
 
@@ -477,7 +392,7 @@ function Invoke-Request($context) {
 		$text = [string]$data.text
 		if (-not $text.Trim() -or $text.Length -gt 1500) { Send-Json $response 400 @{ error = 'bad text' }; return }
 		if ($jobs.Count -ge 200 -or $queue.Count -ge 8) { Send-Json $response 429 @{ error = 'too many jobs' }; return }
-		$id = New-Speech ([int]$data.voice) $text
+		$id = New-Speech ([int]$data.voice) $text ([string]$data.engine)
 		Send-Json $response 200 @{ id = $id; status = 'pending' }
 	}
 	elseif ($method -eq 'GET' -and $path -cmatch '^/speech/([0-9a-f]{32})$') {
@@ -487,25 +402,6 @@ function Invoke-Request($context) {
 				note = $script:note; loading = [bool]$job.loading }
 		}
 		else { Send-Json $response 404 @{ error = 'no such job' } }
-	}
-	elseif ($path -cmatch '^/doc/([a-z0-9_]{1,32})$') {
-		$name = $Matches[1]
-		if ($method -eq 'PUT') {
-			$body = Read-Body $request $MaxDoc
-			if ($null -eq $body) { Send-Json $response 413 @{ error = 'too large' }; return }
-			if (-not $docs.ContainsKey($name) -and $docs.Count -ge 32) { Send-Json $response 429 @{ error = 'too many documents' }; return }
-			$docs[$name] = $body
-			Send-Json $response 200 @{ ok = $true }
-		}
-		elseif ($method -eq 'GET') {
-			if ($docs.ContainsKey($name)) { Send-Bytes $response 200 $docs[$name] 'text/plain; charset=utf-8' }
-			else { Send-Json $response 404 @{ error = 'no such document' } }
-		}
-		elseif ($method -eq 'DELETE') {
-			$docs.Remove($name)
-			Send-Json $response 200 @{ ok = $true }
-		}
-		else { Send-Json $response 405 @{ error = 'method' } }
 	}
 	else { Send-Json $response 404 @{ error = 'not found' } }
 }

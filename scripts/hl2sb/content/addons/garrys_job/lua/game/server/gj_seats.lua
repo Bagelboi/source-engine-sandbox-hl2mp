@@ -1,5 +1,5 @@
 -- Garry's Job (server): seats. A player sits in an invisible prisoner pod made
--- at the chair, an NPC plays a sitting sequence there.  PENDING-LUA.md #6
+-- at the chair, an NPC plays a sitting sequence there.
 
 require( "hook" )
 
@@ -8,13 +8,30 @@ GJ.Seats = GJ.Seats or {}
 
 local NOT_SOLID = 4
 
+-- which way the front of the chair's model is, against its angle
+local function modelYaw( ent )
+  return GJ_CONFIG.seat.model_yaw[ tostring( ent:GetModelName() ):lower() ] or 0
+end
+
+-- puts an entity that does not move on whatever is below it
+function GJ.Settle( ent )
+  local origin = ent:GetAbsOrigin()
+  local tr = trace_t()
+  UTIL.TraceLine( origin + Vector( 0, 0, 4 ), origin - Vector( 0, 0, 1024 ), _E.MASK.SOLID, ent, 0, tr )
+  if ( tr.startsolid or tr.fraction >= 1 ) then return end
+  ent:Teleport( Vector( origin.x, origin.y, tr.endpos.z - ent:WorldAlignMins().z ), ent:GetAbsAngles(),
+                Vector( 0, 0, 0 ) )
+end
+
 function GJ.SeatAdd( ent )
   GJ.Seats[ #GJ.Seats + 1 ] = { ent = ent }
-  -- after it has been put in place: face whoever spawned it
+  -- after it has been put in place: down onto the floor, the spawn menu leaves
+  -- it in the air, and its front towards whoever spawned it
   GJ.After( 0.1, function()
     if ( not IsValid( ent ) ) then return end
-    local ang = ent:GetAbsAngles()
-    ent:Teleport( ent:GetAbsOrigin(), QAngle( 0, ang.y + 180, 0 ), Vector( 0, 0, 0 ) )
+    local yaw = ent:GetAbsAngles().y + 180 - modelYaw( ent )
+    ent:Teleport( ent:GetAbsOrigin(), QAngle( 0, yaw, 0 ), Vector( 0, 0, 0 ) )
+    GJ.Settle( ent )
   end )
 end
 
@@ -25,11 +42,16 @@ local function seatOf( ent )
   return nil
 end
 
--- the floor below the chair, the way a sitter faces and that yaw
+-- the floor below the chair's middle, the way a sitter faces and that yaw
 function GJ.SeatPoint( seat )
-  local origin = seat.ent:GetAbsOrigin()
-  local yaw = seat.ent:GetAbsAngles().y + GJ_CONFIG.seat.yaw
-  local floor = Vector( origin.x, origin.y, origin.z + seat.ent:WorldAlignMins().z )
+  local ent = seat.ent
+  local origin, mins, maxs = ent:GetAbsOrigin(), ent:WorldAlignMins(), ent:WorldAlignMaxs()
+  local angle = ent:GetAbsAngles().y
+  -- not every chair model has its origin in the middle
+  local x, y = ( mins.x + maxs.x ) / 2, ( mins.y + maxs.y ) / 2
+  local floor = origin + UTIL.YawToVector( angle ) * x + UTIL.YawToVector( angle + 90 ) * y
+  floor.z = origin.z + mins.z
+  local yaw = angle + modelYaw( ent )
   return floor, UTIL.YawToVector( yaw ), yaw
 end
 
@@ -79,8 +101,8 @@ local function makePod( seat )
     ent:KeyValue( "rendermode", 1 )          -- with alpha 0: there, but not seen
     ent:SetModel( cfg.pod_model )
     ent:SetAbsOrigin( floor )
-    -- a vehicle's front is its +Y
-    ent:SetAbsAngles( QAngle( 0, yaw - 90, 0 ) )
+    -- this pod's eyes look along its +X
+    ent:SetAbsAngles( QAngle( 0, yaw, 0 ) )
     ent:DispatchSpawn()
     if ( not IsValid( ent ) ) then return nil end
     ent:Activate()
@@ -111,7 +133,8 @@ local function enter( seat )
   end
   pod:AcceptInput( "EnterVehicleImmediate", ply, ply, 0 )
   seat.entered = gpGlobals.curtime()
-  ply:SnapEyeAngles( QAngle( 0, GJ_CONFIG.seat.player_view_yaw, 0 ) )
+  -- relative to the pod
+  ply:SnapEyeAngles( QAngle( 0, 0, 0 ) )
 end
 
 function GJ.SeatUse( ent, ply )
@@ -129,23 +152,29 @@ function GJ.SeatUse( ent, ply )
   GJ.After( 0.2, function() enter( seat ) end )
 end
 
-local function think()
+-- from the chair's OnRemove
+function GJ.SeatRemoved( ent )
   for i = #GJ.Seats, 1, -1 do
     local seat = GJ.Seats[ i ]
-    local ply = seat.player
-    if ( not IsValid( seat.ent ) ) then
-      release( seat )
+    if ( seat.ent == ent ) then
       table.remove( GJ.Seats, i )
-    else
-      if ( ply ~= nil ) then
-        if ( not IsValid( ply ) or not ply:IsAlive() or not IsValid( seat.pod ) ) then
-          release( seat )
-        elseif ( seat.entered and gpGlobals.curtime() > seat.entered + 0.3 and
-                 ( not ply:IsInAVehicle() or ply:GetVehicleEntity() ~= seat.pod ) ) then
-          release( seat )                  -- got up
-        end
+      release( seat )
+      if ( GJ.NPCSeatGone ) then GJ.NPCSeatGone( seat ) end
+    end
+  end
+end
+
+-- whether a sitting player got up, or cannot sit any longer
+local function think()
+  for _, seat in ipairs( GJ.Seats ) do
+    local ply = seat.player
+    if ( ply ~= nil ) then
+      if ( not IsValid( ply ) or not ply:IsAlive() or not IsValid( seat.pod ) ) then
+        release( seat )
+      elseif ( seat.entered and gpGlobals.curtime() > seat.entered + 0.3 and
+               ( not ply:IsInAVehicle() or ply:GetVehicleEntity() ~= seat.pod ) ) then
+        release( seat )                  -- got up
       end
-      if ( seat.npc and not IsValid( seat.npc ) ) then seat.npc = nil end
     end
   end
 end

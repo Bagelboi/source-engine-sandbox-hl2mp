@@ -729,3 +729,8 @@ def build(bld):
 			projects['game'] += ['togl']
 
 		bld.add_subproject(projects['game'])
+
+		# the optional module of HL2: Sandbox, which builds only when named:
+		# waf build --targets=sb_extras. It uses the environment configure made
+		if bld.env.GAMES == 'hl2sb':
+			bld.recurse('sb_extras')

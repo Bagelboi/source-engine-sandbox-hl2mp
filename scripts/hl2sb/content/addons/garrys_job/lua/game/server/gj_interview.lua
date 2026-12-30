@@ -127,6 +127,9 @@ askNext = function()
   GJ.Chat( system, user, { json = true }, function( text, why )
     if ( session ~= interview.session ) then return end
     busy = false
+    local there = false
+    for _, other in ipairs( interview.panel ) do if ( other == npc ) then there = true end end
+    if ( not there ) then askNext() return end
     if ( not text ) then
       interview.turn = ( interview.turn - 2 ) % #interview.panel + 1     -- the same one tries again
       status( "AI error: " .. why .. " - answer, or press Pause twice, to try again." )
@@ -176,7 +179,8 @@ function GJ.Start()
     return
   end
   reset()
-  GJ.voicewarned, GJ.voicenote = false, nil
+  GJ.VoiceReset()
+  if ( GJ.Missing() ) then GJ.Tell( "Garry's Job: " .. GJ.Missing() ) end
   GJ.Memory = { notes = {} }
   interview.state, interview.panel, interview.lines = "running", panel, {}
   interview.turn, interview.questions = 0, 0
@@ -252,14 +256,37 @@ function GJ.Pause()
   end
 end
 
+-- killed or removed, maybe in the middle of its turn
 function GJ.InterviewerRemoved( npc )
+  local had
   for i = #interview.panel, 1, -1 do
-    if ( interview.panel[ i ] == npc ) then table.remove( interview.panel, i ) end
+    if ( interview.panel[ i ] == npc ) then
+      table.remove( interview.panel, i )
+      had = i
+    end
   end
-  if ( GJ.Interviewing() and #interview.panel == 0 ) then
+  if ( not had or not GJ.Interviewing() ) then return end
+  local current = had == interview.turn
+  -- so that nobody is passed over in the speaking order
+  if ( had <= interview.turn ) then interview.turn = interview.turn - 1 end
+  if ( #interview.panel == 0 ) then
     reset()
     interview.state = "ended"
     status( "Ended: the interviewers are gone." )
+    GJ.Tell( "The interview is over: there are no interviewers left." )
+    return
+  end
+  GJ.PublishState()
+  if ( current ) then
+    -- it had the word: unless its question is out and unanswered, the next asks
+    local session = interview.session
+    GJ.After( 1, function()
+      if ( session ~= interview.session or busy or GJ.Speaking() ) then return end
+      local last = interview.lines[ #interview.lines ]
+      if ( ( not last or last.who == "CANDIDATE" ) and interview.questions < GJ_CONFIG.interview.max_questions ) then
+        askNext()
+      end
+    end )
   end
 end
 

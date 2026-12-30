@@ -95,22 +95,50 @@ local function makeBody( npc )
   body:DispatchSpawn()
   if ( not IsValid( body ) ) then return false end
   body:Activate()
-  body.sb_owner = ent.sb_owner
+  -- kept at once: an error further down must not make a second figure
   npc.body = body
+  -- with sb_extras or without: it can be hurt and killed
+  sbox.SetHealth( body, GJ_CONFIG.npc.health )
+  body.sb_owner = ent.sb_owner
   npc.voice = pick.voice
   idle( npc )
   return true
 end
 
--- no OnRemove for scripted entities, so this is noticed by looking.  PENDING-LUA.md #7
 local function removeNPC( i )
   local npc = GJ.NPCs[ i ]
   table.remove( GJ.NPCs, i )
-  if ( npc.seat ) then npc.seat.npc = nil end
+  if ( npc.seat ) then npc.seat.npc = nil npc.seat = nil end
   if ( GJ.NPCRemoved ) then GJ.NPCRemoved( npc ) end
   if ( IsValid( npc.body ) ) then UTIL.Remove( npc.body ) end
   if ( IsValid( npc.ent ) ) then UTIL.Remove( npc.ent ) end
 end
+
+-- from the brain's OnRemove
+function GJ.NPCEntRemoved( ent )
+  if ( GJ.closing ) then return end
+  for i = #GJ.NPCs, 1, -1 do
+    if ( GJ.NPCs[ i ].ent == ent ) then removeNPC( i ) end
+  end
+end
+
+-- the figure has no health left: the engine has made the ragdoll and removes
+-- the figure after this hook
+hook.add( "AnimatedKilled", "garrys_job_npc", function( figure, ragdoll, attacker )
+  for i = #GJ.NPCs, 1, -1 do
+    local npc = GJ.NPCs[ i ]
+    if ( npc.body == figure ) then
+      GJ.Tell( npc.name .. " is out of the interview." )
+      npc.body = nil
+      removeNPC( i )
+      if ( IsValid( ragdoll ) ) then
+        GJ.After( GJ_CONFIG.npc.ragdoll_seconds, function()
+          if ( IsValid( ragdoll ) ) then UTIL.Remove( ragdoll ) end
+        end )
+      end
+    end
+  end
+end )
 
 local function turn( npc, yaw )
   local now = npc.body:GetAbsAngles().y
@@ -120,7 +148,7 @@ local function turn( npc, yaw )
   if ( math.abs( diff ) > 0.5 ) then npc.body:SetAbsAngles( QAngle( 0, now + diff, 0 ) ) end
 end
 
--- walking (no path finding, PENDING-LUA.md #9) --------------------------------
+-- walking (no path finding) ---------------------------------------------------
 
 local function walkTo( npc, goal, seat )
   local seq = play( npc, "walk" )
@@ -169,6 +197,16 @@ local function standUp( npc )
   setState( npc, "stand_up", seq and npc.body:SequenceDuration( seq ) - 0.05 or 0 )
 end
 
+-- from GJ.SeatRemoved: whoever was on the way to it or in it stands
+function GJ.NPCSeatGone( seat )
+  for _, npc in ipairs( GJ.NPCs ) do
+    if ( npc.seat == seat ) then
+      npc.seat, npc.goal = nil, nil
+      if ( IsValid( npc.body ) ) then idle( npc ) end
+    end
+  end
+end
+
 local function wander( npc )
   local pos = npc.body:GetAbsOrigin()
   local radius = GJ_CONFIG.npc.wander_radius
@@ -179,7 +217,6 @@ end
 local function step( npc )
   local cfg = GJ_CONFIG.npc
   local body, now = npc.body, gpGlobals.curtime()
-  if ( npc.seat and not IsValid( npc.seat.ent ) ) then giveUp( npc ) return end
   local pos = body:GetAbsOrigin()
   local delta = npc.goal - pos
   delta.z = 0
@@ -230,13 +267,8 @@ local function behave( npc )
   elseif ( npc.state == "sit_in" and now >= npc.wait ) then
     play( npc, "sit" )
     setState( npc, "seated" )
-  elseif ( npc.state == "seated" ) then
-    if ( not npc.seat or not IsValid( npc.seat.ent ) ) then
-      leaveSeat( npc )
-      idle( npc )
-    end
   elseif ( npc.state == "stand_up" and now >= npc.wait ) then
-    if ( npc.seat and IsValid( npc.seat.ent ) ) then
+    if ( npc.seat ) then
       local floor, forward = GJ.SeatPoint( npc.seat )
       npc.body:SetAbsOrigin( floor + forward * GJ_CONFIG.seat.approach )
     end
@@ -265,9 +297,7 @@ function GJ.NPCGesture( npc, name )
   local seated = npc.state == "seated" or npc.state == "sit_in"
   local seq = sequence( npc.body, GJ_CONFIG.npc.gestures[ name ], seated and upperBody or nil )
   if ( not seq ) then return end
-  -- layers only loop: stop it after one time.  PENDING-LUA.md #5
-  sbox.SetLayer( npc.body, 1, seq )
-  npc.gestureend = gpGlobals.curtime() + math.max( npc.body:SequenceDuration( seq ), 0.5 )
+  if ( sbox.PlayGesture ) then sbox.PlayGesture( npc.body, seq ) end
 end
 
 function GJ.NPCEmotion( npc, name )
@@ -317,10 +347,6 @@ end
 local nexttick, turnat = 0, 1
 
 local function animate( npc, now, host )
-  if ( npc.gestureend and now >= npc.gestureend ) then
-    npc.gestureend = nil
-    sbox.SetLayer( npc.body, 1, -1 )
-  end
   face( npc )
   if ( host and npc.talk ) then npc.body:SetEyeTarget( host:EyePosition() ) end
 end
@@ -332,7 +358,8 @@ local function think()
 
   for i = #GJ.NPCs, 1, -1 do
     local npc = GJ.NPCs[ i ]
-    if ( not IsValid( npc.ent ) or ( npc.body and not IsValid( npc.body ) ) ) then
+    -- the figure is not a scripted entity: the remover tool takes it without a word
+    if ( npc.body and not IsValid( npc.body ) ) then
       removeNPC( i )
     elseif ( not npc.body and not makeBody( npc ) ) then
       removeNPC( i )

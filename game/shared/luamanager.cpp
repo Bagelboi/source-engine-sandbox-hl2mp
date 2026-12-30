@@ -24,6 +24,7 @@
 
 #ifdef HL2SB
 #include "sb_http.h"
+#include "sb_extras_core.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -563,6 +564,10 @@ void luasrc_init (void) {
   luasrc_restrictentities(L);
   luasrc_copyregistry(L);
 #endif
+#ifdef HL2SB
+  // the optional module adds its functions to the libraries above
+  SB_ExtrasLuaOpen(L);
+#endif
   luasrc_hookstate(L);
 
   Msg( "Lua initialized (" LUA_VERSION ")\n" );
@@ -589,6 +594,7 @@ void luasrc_shutdown (void) {
 #ifdef HL2SB
   // before the state closes, which holds their callbacks
   SB_HttpCancelAll();
+  SB_ExtrasLuaClose(L);
 #endif
 
 #ifdef CLIENT_DLL

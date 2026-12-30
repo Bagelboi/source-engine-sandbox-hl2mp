@@ -6,6 +6,7 @@
 
 #include "cbase.h"
 #include "basescriptedtrigger.h"
+#include "basescripted.h"
 #include "luamanager.h"
 #include "lbaseentity_shared.h"
 
@@ -26,6 +27,14 @@ void CBaseScriptedTrigger::Spawn()
 {
 	BaseClass::Spawn();
 
+	// one made by its own class's OnRemove could go on for ever
+	if ( SB_IsRemovingClass( GetClassname() ) )
+	{
+		Warning( "%s: cannot be spawned from its own OnRemove\n", GetClassname() );
+		UTIL_Remove( this );
+		return;
+	}
+
 	// one placed in a map has a brush model, one a script makes sets its own size
 	if ( GetModelName() != NULL_STRING )
 		InitTrigger();
@@ -45,6 +54,12 @@ void CBaseScriptedTrigger::Spawn()
 
 	BEGIN_LUA_CALL_TRIGGER_METHOD( "Initialize" );
 	END_LUA_CALL_TRIGGER_METHOD( 0, 0 );
+}
+
+void CBaseScriptedTrigger::UpdateOnRemove()
+{
+	SB_CallOnRemove( this );
+	BaseClass::UpdateOnRemove();
 }
 
 bool CBaseScriptedTrigger::PassesTriggerFilters( CBaseEntity *pOther )

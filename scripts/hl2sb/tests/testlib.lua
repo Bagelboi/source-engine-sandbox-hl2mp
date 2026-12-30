@@ -19,6 +19,11 @@ end
 
 local T = { side = side, phase = phase }
 
+-- for tests of the optional sb_extras module in a game without it
+function T.skip(name)
+  print("@@T|" .. phase .. "|" .. side .. "|" .. name .. "|SKIP|the sb_extras module|not installed")
+end
+
 -- fn returns the actual value
 function T.eq(name, expected, fn)
   local ok, actual = pcall(fn)

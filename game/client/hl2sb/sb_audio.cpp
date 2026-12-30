@@ -14,11 +14,6 @@
 //
 //===========================================================================//
 
-#ifdef SB_HAVE_VORBIS
-#define OV_EXCLUDE_STATIC_CALLBACKS
-#include <vorbis/vorbisfile.h>
-#endif
-
 #include "cbase.h"
 #include <engine/IEngineSound.h>
 #include "filesystem.h"
@@ -29,6 +24,8 @@
 #include "luasrclib.h"
 #include "mathlib/lvector.h"
 #include "sb_http.h"
+#include "sb_decode.h"
+#include "sb_extras_core.h"
 #include <string>
 #include <vector>
 
@@ -39,8 +36,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#define SB_AUDIO_MAX_DOWNLOAD	( 32 * 1024 * 1024 )
-#define SB_AUDIO_MAX_SECONDS	600
+#define SB_AUDIO_MAX_DOWNLOAD	SB_SOUND_MAX_BYTES
 #define SB_AUDIO_MAX_CHANNELS	16
 #define SB_AUDIO_MAX_LOADING	4
 #define SB_AUDIO_SERVER_PER_10S	6
@@ -48,142 +44,9 @@
 
 static ConVar sb_audio_server( "sb_audio_server", "1", FCVAR_ARCHIVE, "Lets servers play downloaded audio on this computer." );
 
-struct SoundData
-{
-	int rate;
-	int channels;
-	std::vector< short > samples;	// channels side by side
-	float Length() const { return rate && channels ? (float)( samples.size() / channels ) / rate : 0; }
-};
+typedef SBSoundData SoundData;
 
 //-----------------------------------------------------------------------------
-// Decoding
-//-----------------------------------------------------------------------------
-static unsigned int Read32( const unsigned char *p ) { return p[0] | ( p[1] << 8 ) | ( p[2] << 16 ) | ( (unsigned int)p[3] << 24 ); }
-static unsigned int Read16( const unsigned char *p ) { return p[0] | ( p[1] << 8 ); }
-
-static const char *DecodeWav( const std::string &file, SoundData &out )
-{
-	const unsigned char *data = (const unsigned char *)file.data();
-	size_t size = file.size();
-	int bits = 0, format = 0;
-	for ( size_t pos = 12; pos + 8 <= size; )
-	{
-		size_t length = Read32( data + pos + 4 );
-		const unsigned char *chunk = data + pos + 8;
-		size_t left = size - pos - 8;
-		if ( !memcmp( data + pos, "fmt ", 4 ) && length >= 16 && left >= 16 )
-		{
-			format = Read16( chunk );
-			out.channels = Read16( chunk + 2 );
-			out.rate = Read32( chunk + 4 );
-			bits = Read16( chunk + 14 );
-		}
-		else if ( !memcmp( data + pos, "data", 4 ) )
-		{
-			if ( ( format != 1 && format != 0xFFFE ) || ( bits != 8 && bits != 16 ) ||
-				 out.channels < 1 || out.channels > 2 || out.rate < 4000 || out.rate > 96000 )
-				return "only 8 and 16 bit PCM WAV with one or two channels";
-			if ( length > left )
-				length = left;
-			size_t count = length / ( bits / 8 );
-			count -= count % out.channels;
-			if ( count / out.channels > (size_t)SB_AUDIO_MAX_SECONDS * out.rate )
-				return "the sound is too long";
-			out.samples.resize( count );
-			for ( size_t i = 0; i < count; i++ )
-				out.samples[i] = bits == 16 ? (short)Read16( chunk + i * 2 ) : (short)( ( chunk[i] - 128 ) << 8 );
-			return count ? NULL : "an empty sound";
-		}
-		if ( length > left )
-			break;
-		pos += 8 + length + ( length & 1 );
-	}
-	return "a broken WAV file";
-}
-
-#ifdef SB_HAVE_VORBIS
-struct MemoryFile
-{
-	const std::string *data;
-	size_t pos;
-};
-
-static size_t MemoryRead( void *out, size_t size, size_t count, void *source )
-{
-	MemoryFile *file = (MemoryFile *)source;
-	size_t want = MIN( size * count, file->data->size() - file->pos );
-	memcpy( out, file->data->data() + file->pos, want );
-	file->pos += want;
-	return size ? want / size : 0;
-}
-
-static int MemorySeek( void *source, ogg_int64_t offset, int whence )
-{
-	MemoryFile *file = (MemoryFile *)source;
-	ogg_int64_t pos = offset + ( whence == SEEK_CUR ? (ogg_int64_t)file->pos : whence == SEEK_END ? (ogg_int64_t)file->data->size() : 0 );
-	if ( pos < 0 || pos > (ogg_int64_t)file->data->size() )
-		return -1;
-	file->pos = (size_t)pos;
-	return 0;
-}
-
-static long MemoryTell( void *source ) { return (long)( (MemoryFile *)source )->pos; }
-#endif
-
-static const char *DecodeOgg( const std::string &file, SoundData &out )
-{
-#ifdef SB_HAVE_VORBIS
-	MemoryFile memory = { &file, 0 };
-	ov_callbacks callbacks = { MemoryRead, MemorySeek, NULL, MemoryTell };
-	OggVorbis_File vorbis;
-	if ( ov_open_callbacks( &memory, &vorbis, NULL, 0, callbacks ) != 0 )
-		return "a broken OGG file, or not Vorbis";
-
-	const char *error = NULL;
-	vorbis_info *info = ov_info( &vorbis, -1 );
-	out.channels = info ? info->channels : 0;
-	out.rate = info ? (int)info->rate : 0;
-	if ( out.channels < 1 || out.channels > 2 || out.rate < 4000 || out.rate > 96000 )
-		error = "only OGG with one or two channels";
-	size_t limit = error ? 0 : (size_t)SB_AUDIO_MAX_SECONDS * out.rate * out.channels;
-	while ( !error )
-	{
-		char buffer[4096];
-		int section = 0;
-		long got = ov_read( &vorbis, buffer, sizeof( buffer ), 0, 2, 1, &section );
-		if ( got == 0 )
-			break;
-		if ( got == OV_HOLE )
-			continue;
-		// a later part may have another format
-		vorbis_info *now = got > 0 ? ov_info( &vorbis, section ) : NULL;
-		if ( !now || now->channels != out.channels || now->rate != out.rate )
-			error = "a broken OGG file";
-		else if ( out.samples.size() + got / 2 > limit )
-			error = "the sound is too long";
-		else
-			out.samples.insert( out.samples.end(), (short *)buffer, (short *)( buffer + got ) );
-	}
-	ov_clear( &vorbis );
-	if ( !error && out.samples.empty() )
-		error = "an empty sound";
-	return error;
-#else
-	return "this build has no OGG decoder (libvorbis)";
-#endif
-}
-
-// the header decides, not the name or what the server said it is
-static const char *Decode( const std::string &file, SoundData &out )
-{
-	if ( file.size() > 44 && !memcmp( file.data(), "RIFF", 4 ) && !memcmp( file.data() + 8, "WAVE", 4 ) )
-		return DecodeWav( file, out );
-	if ( file.size() > 27 && !memcmp( file.data(), "OggS", 4 ) )
-		return DecodeOgg( file, out );
-	return "not a WAV or OGG file";
-}
-
 // the engine mixes 11025, 22050 and 44100 Hz
 static void Convert( SoundData &sound, bool bMono )
 {
@@ -500,55 +363,67 @@ static void Drop( void *pContext )
 	delete (Pending *)pContext;
 }
 
+// decodes and keeps the sound, and plays it unless it is to wait. 0, or 2 (not
+// a sound) or 3 (no room) and why
+static int Create( Pending *p, const void *data, size_t size, int *pId, const char **ppError )
+{
+	SoundData sound;
+	*ppError = SB_DecodeSound( data, size, sound );
+	if ( *ppError )
+		return 2;
+	if ( !MakeRoom() )
+	{
+		*ppError = "too many sounds";
+		return 3;
+	}
+	Convert( sound, p->bMono || p->b3D || p->entity >= 0 );
+	Channel *channel = new Channel;
+	channel->id = s_nNextId++;
+	channel->sound.rate = sound.rate;
+	channel->sound.channels = sound.channels;
+	channel->sound.samples.swap( sound.samples );
+	CSHA1 sha;
+	sha.Update( (unsigned char *)data, size );
+	sha.Final();
+	unsigned char hash[20];
+	sha.GetHash( hash );
+	for ( int i = 0; i < 16; i++ )
+		V_snprintf( channel->hash + i * 2, 3, "%02x", hash[i] );
+	V_strncat( channel->hash, channel->sound.channels == 1 ? "1" : "2", sizeof( channel->hash ) );
+	channel->name[0] = 0;
+	channel->b3D = p->b3D;
+	channel->volume = p->volume;
+	channel->pos = p->pos;
+	channel->entity = p->entity;
+	channel->guid = 0;
+	channel->started = channel->paused = 0;
+	channel->startAt = p->startAt;
+	channel->serverId = p->serverId;
+	s_Channels.AddToTail( channel );
+	*pId = channel->id;
+	if ( !p->bNoPlay && !p->startAt && !Play( channel, 0 ) )
+		Warning( "sound: could not play\n" );
+	return 0;
+}
+
 static void Done( const SBHttpResult &result, void *pContext )
 {
 	Pending *p = (Pending *)pContext;
-	SoundData sound;
 	const char *error = NULL;
+	int errorId = 2, id = 0;
 	if ( p->generation != s_nGeneration )
 		error = "the level changed";
 	else if ( !result.ok )
+	{
 		error = result.error.c_str();
+		errorId = 1;
+	}
 	else if ( result.code != 200 )
 		error = "the server did not send the file";
 	else
-		error = Decode( result.body, sound );
+		errorId = Create( p, result.body.data(), result.body.size(), &id, &error );
 
-	if ( error )
-		Answer( p, 0, result.ok ? 2 : 1, error );
-	else if ( !MakeRoom() )
-		Answer( p, 0, 3, "too many sounds" );
-	else
-	{
-		Convert( sound, p->bMono || p->b3D || p->entity >= 0 );
-		Channel *channel = new Channel;
-		channel->id = s_nNextId++;
-		channel->sound.rate = sound.rate;
-		channel->sound.channels = sound.channels;
-		channel->sound.samples.swap( sound.samples );
-		CSHA1 sha;
-		sha.Update( (unsigned char *)result.body.data(), result.body.size() );
-		sha.Final();
-		unsigned char hash[20];
-		sha.GetHash( hash );
-		for ( int i = 0; i < 16; i++ )
-			V_snprintf( channel->hash + i * 2, 3, "%02x", hash[i] );
-		V_strncat( channel->hash, channel->sound.channels == 1 ? "1" : "2", sizeof( channel->hash ) );
-		channel->name[0] = 0;
-		channel->b3D = p->b3D;
-		channel->volume = p->volume;
-		channel->pos = p->pos;
-		channel->entity = p->entity;
-		channel->guid = 0;
-		channel->started = channel->paused = 0;
-		channel->startAt = p->startAt;
-		channel->serverId = p->serverId;
-		s_Channels.AddToTail( channel );
-		int id = channel->id;
-		if ( !p->bNoPlay && !p->startAt && !Play( channel, 0 ) )
-			Warning( "sound: could not play\n" );
-		Answer( p, id, 0, NULL );
-	}
+	Answer( p, id, errorId, error );
 	s_nLoading--;
 	delete p;
 }
@@ -742,6 +617,51 @@ LUALIB_API int luaopen_sbaudio_client( lua_State *L_ )
 	lua_pop( L_, 1 );
 	luaL_register( L_, "sound", soundlib );
 	return 1;
+}
+
+//-----------------------------------------------------------------------------
+// For the sb_extras module
+//-----------------------------------------------------------------------------
+bool SB_AudioServerAllowed()
+{
+	return sb_audio_server.GetBool();
+}
+
+int SB_AudioPlayBytes( const void *data, unsigned int size, const SBSoundParams *params, int *id, const char **error )
+{
+	Pending p;
+	p.generation = s_nGeneration;
+	p.callback = LUA_NOREF;
+	p.b3D = params->b3D;
+	p.bMono = params->bMono;
+	p.bNoPlay = params->bNoPlay;
+	p.volume = params->volume >= 0 ? MIN( params->volume, 1.0f ) : 0;
+	p.pos.Init( params->pos[0], params->pos[1], params->pos[2] );
+	p.entity = params->entity >= 0 && params->entity < MAX_EDICTS ? params->entity : -1;
+	p.startAt = params->startAt;
+	p.serverId = params->serverId;
+	SetUpFolder();
+	return Create( &p, data, size, id, error );
+}
+
+void SB_AudioPushChannel( lua_State *L_, int id )
+{
+	PushChannel( L_, id );
+}
+
+bool SB_AudioWindow( lua_State *L_, int idx, SBSoundWindow *window )
+{
+	Channel *p = Find( *(int *)luaL_checkudata( L_, idx, CHANNEL_META ) );
+	if ( !p )
+		luaL_error( L_, "the sound is gone" );
+	if ( !Playing( p ) || p->sound.samples.empty() )
+		return false;
+	window->samples = &p->sound.samples[0];
+	window->channels = p->sound.channels;
+	window->frames = (int)( p->sound.samples.size() / p->sound.channels );
+	window->rate = p->sound.rate;
+	window->at = Time( p );
+	return true;
 }
 
 //-----------------------------------------------------------------------------

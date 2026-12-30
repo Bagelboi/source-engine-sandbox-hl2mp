@@ -1,16 +1,13 @@
--- Garry's Job (client): the code editor of the computer. Opens on +use of a
--- gj_computer, or with the console command gj_editor. The server cannot tell the
--- client about a Use, so the key is watched here.  PENDING-LUA.md #3
+-- Garry's Job (client): the code editor of the computer. The server says when a
+-- gj_computer was used; also the console command gj_editor.
 
 if ( not _CLIENT ) then return end
 
 require( "concommand" )
-require( "hook" )
 
 GJC = GJC or {}
 
 local frame
-local openat, submitat
 local kept = ""          -- the code, while this map runs
 
 local function open()
@@ -52,8 +49,8 @@ local function open()
   submit:SetWide( 180 )
   submit:SetText( "Submit to interviewers" )
   submit.DoClick = function()
-    -- after the server has had time to fetch the code
-    save( function() submitat = gpGlobals.realtime() + 1 end )
+    -- messages arrive in order: the code is there first
+    save( function() sbnet.SendToServer( "gj_submit", "" ) end )
   end
 
   local store = vgui.Create( "DButton", bar )
@@ -67,46 +64,17 @@ local function open()
   end
 
   -- what was saved before
-  if ( kept == "" ) then
-    GJC.Bridge( "GET", "/doc/data", nil, function( ok, body )
-      local data = ok and util.JSONToTable( body )
-      if ( data and not typed and IsValid( text ) ) then
-        kept = data.code or ""
-        text:SetText( kept )
-      end
-    end )
+  local data = GJC.Data and GJC.Data()
+  if ( kept == "" and data ) then
+    kept = data.code or ""
+    text:SetText( kept )
   end
   text:RequestFocus()
 end
 
-local function lookingAtComputer()
-  local ply = _R.CBasePlayer.GetLocalPlayer()
-  if ( not IsValid( ply ) ) then return false end
-  local start = ply:Weapon_ShootPosition()
-  local forward = Vector()
-  mathlib.AngleVectors( ply:EyeAngles(), forward )
-  local tr = trace_t()
-  UTIL.TraceLine( start, start + forward * GJ_CONFIG.computer.reach, _E.MASK.SOLID, ply, 0, tr )
-  return IsValid( tr.m_pEnt ) and tr.m_pEnt:GetClassname() == "gj_computer"
-end
-
-hook.add( "KeyInput", "garrys_job_computer", function( down, key, binding )
-  if ( down ~= 1 or binding ~= "+use" ) then return end
-  local ok, yes = pcall( lookingAtComputer )
-  -- a little later, so that the game sees the key come up again
-  if ( ok and yes ) then openat = gpGlobals.realtime() + 0.25 end
-end )
-
-hook.add( "Think", "garrys_job_editor", function()
-  if ( openat and gpGlobals.realtime() >= openat ) then
-    openat = nil
-    local ok, err = pcall( open )
-    if ( not ok ) then dbg.Warning( "[garrys_job] " .. tostring( err ) .. "\n" ) end
-  end
-  if ( submitat and gpGlobals.realtime() >= submitat ) then
-    submitat = nil
-    GJC.Command( "submit" )
-  end
+sbnet.Receive( "gj_editor", function()
+  local ok, err = pcall( open )
+  if ( not ok ) then dbg.Warning( "[garrys_job] " .. tostring( err ) .. "\n" ) end
 end )
 
 concommand.Create( "gj_editor", function() open() end, "Open Garry's Job's code editor", 0 )

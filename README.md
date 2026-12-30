@@ -17,6 +17,7 @@ It is a hobby project for learning and private play. It is not affiliated with o
 - The animation tool: right-click a ragdoll or NPC to stand it up, then play its animations from a list, on up to 16 layers at once.
 - Undo, clean up, **Remove everything** (corpses and debris too), and saving and loading of what you built.
 - Lua 5.1 on the server, the client and in the main menu, with scripted weapons, entities, gamemodes and addons. Client Lua is sandboxed: no `os`, `io` or native libraries.
+- Messages between server and client scripts. With the optional `sb_extras` module also sounds from bytes, loudness, Windows speech and one-shot gestures and microphone recording.
 
 Multiplayer works on a local network, without Steam: see [Playing with friends](#playing-with-friends). So far it has been tested with two copies of the game on one PC, not yet between two computers.
 
@@ -75,6 +76,16 @@ unset WAFLOCK
 ```
 
 The first build of everything takes a while (about 40 minutes on the machine it was made on). `--enable-opus` builds the voice chat codec (`vaudio_opus.dll`).
+
+Optional, the `sb_extras` module (audio from bytes, loudness, Windows speech, one-shot gestures, microphone recording). The game is built and runs without it; it is built only when named, with the same configuration as the sandbox:
+
+```bash
+export WAFLOCK=.lock-waf_hl2sb
+python waf build --targets=sb_extras
+unset WAFLOCK
+```
+
+Copy `build-hl2sb\sb_extras\sb_extras.dll` to `hl2sb\bin` (of the server, and of every player who should hear its sounds). To remove it, delete that file. The game looks for it there only, under that name, when it starts.
 
 Optional, a dedicated server (a server without a game window). It uses the sandbox's own `server.dll` from above:
 

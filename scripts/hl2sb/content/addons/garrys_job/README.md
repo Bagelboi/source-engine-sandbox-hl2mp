@@ -1,28 +1,54 @@
 # Garry's Job
 
 Live job interviews in Half-Life 2: Sandbox. Spawn interviewers, chairs and a computer from the spawn menu
-(scripted entities), open the menu with `gj_menu` (try `bind F4 gj_menu`), press Start and answer in chat.
-Listen server only, and only the host can use it: the AI costs the host's money.
+(scripted entities), open the menu with `gj_menu` (try `bind F4 gj_menu`), press Start and answer by voice or
+in chat. Listen server only, and only the host can use it: the AI costs the host's money.
 
-Nothing here has been run yet, neither in the game nor the bridge.
+The interviewers have 100 health. A dead one becomes a ragdoll, is removed after 10 seconds and leaves the
+interview; the others go on, and it ends when none are left.
 
 ## Setup
 
-1. Install the content (`scripts/hl2sb/install_content.ps1`), so the addon is in `hl2sb/addons/garrys_job`.
-2. A voice: see below. Without any, set up nothing and Windows voices are used.
+1. Build and install `sb_extras.dll` (the repository's README, "Building"). Without it the interview is text
+   only: no voices, gestures or push-to-talk.
+2. Install the content (`scripts/hl2sb/install_content.ps1`), so the addon is in `hl2sb/addons/garrys_job`.
 3. Keys: copy `garrys_job_keys.example.cfg` to `garrys_job_keys.cfg` in the installed addon folder and fill in
-   `openai=` and/or `deepinfra=`. Pick the provider in the menu. Never put a key in a Lua or JSON file.
-4. Start `bridge/start_bridge.cmd` and leave the window open. It says which voice engines it found.
-5. In the game console: `sb_http_allow_local 1` (the game refuses local addresses otherwise).
-6. Spawn at least two interviewers, a chair or three, then `gj_menu` and Start.
+   `openai=`, `deepinfra=` and/or `elevenlabs=`. Pick the providers in the menu (the interviewers' questions
+   come from `openai` or `deepinfra`). Never put a key in a Lua or JSON file.
+4. To answer by voice: in the game console `bind v +gj_talk`, hold V while you speak, release to send.
+5. Spawn at least two interviewers, a chair or three, then `gj_menu` and Start.
 
-## Voices
+## Your answers: speech to text
 
-The bridge uses `backend` of `bridge/bridge_config.json` (default `kitten`). If it is missing or fails, it goes
-down `fallback` (kitten, piper, espeak, sapi), then the interview is text only. The bridge window and the game
-chat say which engine is used and why. `deepinfra` and `openai` cost money and are only used when set as
-`backend`. Restart the bridge after a change. An engine that failed `max_restarts` times, or a Kitten model that
-could not load, stays off until the bridge is restarted.
+Pick **Your speech** in the menu (or `speech_to_text.backend` in `lua/game/shared/gj_config.lua`). While the
+key is held "Recording..." is shown. An answer is at most 30 s; it takes a few seconds to reach the server, up
+to about 15 s for the longest. What was understood is shown in the chat and counts like a typed answer. When it
+fails you are told why, and you type instead.
+
+- `deepinfra` (default), `openai` and `elevenlabs`: paid, with the key of `garrys_job_keys.cfg`. Models are in
+  the config (`openai/whisper-large-v3-turbo`, `gpt-transcribe`, `scribe_v3`).
+- `local`: a [whisper.cpp](https://github.com/ggml-org/whisper.cpp) server on this PC, free. You get and
+  start it yourself; the game starts no programs.
+  1. Get a whisper.cpp build with `whisper-server.exe` and a model, for example `ggml-base.en.bin`.
+  2. Copy `whisper/start_whisper.example.cmd` to `start_whisper.cmd`, set the two paths, run it and leave the
+     window open. It listens on `127.0.0.1:8080` (change `speech_to_text.local.url` to match).
+  3. In the game console: `sb_http_allow_local 1`.
+
+## Their voices
+
+Pick **Their voice** in the menu. The menu and the chat say which voice is in use; one that fails is replaced
+by the Windows voices.
+
+- `windows` (default): the installed Windows voices. Nothing to set up.
+- `deepinfra`, `elevenlabs`: paid, spoken over HTTP with your key.
+  ElevenLabs uses `eleven_flash_v2_5` and asks for `wav_22050` (44.1 kHz WAV needs their Pro plan or higher).
+  Each interviewer has a voice id in `voice.elevenlabs.voices`; change them to any voices of your account. The
+  ids there replace ElevenLabs' default voices, which end on December 31, 2026. They are Voice Library voices,
+  which ElevenLabs is reported not to offer to free accounts over the API: on a free plan expect a refusal,
+  or put ids of voices your account may use.
+- `kitten`, `piper`, `espeak`: programs of their own, run by the optional bridge: start
+  `bridge/start_bridge.cmd`, leave the window open, and `sb_http_allow_local 1`. It uses the engine picked in
+  the menu, else the others of `fallback` in `bridge/bridge_config.json`.
 
 ### Kitten TTS (default)
 
@@ -59,11 +85,11 @@ package that `misaki` installs by itself):
 3. `piper.path`, `piper.model` and five numbers in `piper.speakers` are in the config. One piper stays running
    (`--json-input`, one line a sentence).
 
-### eSpeak NG and Windows voices
+### eSpeak NG
 
 eSpeak NG (https://github.com/espeak-ng/espeak-ng/releases): set `espeak.path` if it is not in
-`C:\Program Files\eSpeak NG`. `sapi` needs nothing; with one installed English voice only the speed differs
-between interviewers.
+`C:\Program Files\eSpeak NG`. With one installed English Windows voice only the speed differs between
+interviewers.
 
 ## Settings
 
@@ -81,16 +107,13 @@ You can edit the `.md` files by hand (then `gj_reload`).
 
 ## Known limits
 
-- Without the bridge the interview still runs as chat text, but the menu cannot show or send anything.
-- While the bridge runs and `sb_http_allow_local` is 1, Lua of any server you join, and any program on this PC,
-  can read the mailbox (job description, resume, transcript) and use the voices, including a paid one if that
-  is the backend. Close the bridge and set it back to 0 afterwards. Keys are never in the mailbox.
+- While `sb_http_allow_local` is 1, Lua of any server you join can reach programs on this PC, such as the
+  bridge and whisper-server. Set it back to 0 afterwards. Keys stay on the server side.
 - Fetch details cannot read pages that need JavaScript or a login.
 - NPCs walk in straight lines with a simple way round obstacles. No path finding, no doors.
 - Interviewers have no collision with players. They are not saved with sandbox saves.
-- Chair and sitting positions depend on the models; adjust `seat` in the config.
-- OGG audio gets generic mouth movement; only PCM WAV is measured.
+- Chair and sitting positions depend on the models; `seat.model_yaw` in the config says which way a chair's
+  front is when it is not the model's +X.
+- A spoken line reaches the players a little after it is made (about a second for each 130 KB).
 - Pause stops the current line and says it again from the start.
 - Shared NPC memory is a draft: a table (`GJ.Memory`) with notes the model writes, not saved between maps.
-
-What the engine would need to make the helper unnecessary: `PENDING-LUA.md`.

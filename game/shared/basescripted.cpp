@@ -30,6 +30,36 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA(	CBaseScripted )
 END_PREDICTION_DATA()
 
+// the classes whose OnRemove is running
+static CUtlVector< const char * > s_RemovingNames;
+
+bool SB_IsRemovingClass( const char *className )
+{
+	FOR_EACH_VEC( s_RemovingNames, i )
+	{
+		if ( !Q_stricmp( s_RemovingNames[i], className ) )
+			return true;
+	}
+	return false;
+}
+
+void SB_CallOnRemove( CBaseEntity *pEntity )
+{
+	if ( !luasrc_canhook() || !luasrc_beginmethod( L, pEntity, "OnRemove" ) )
+		return;
+	lua_pushentity( L, pEntity );
+	s_RemovingNames.AddToTail( pEntity->GetClassname() );
+	// a protected call: an error is reported and the removal goes on
+	luasrc_pcall( L, 1, 0, 0 );
+	s_RemovingNames.Remove( s_RemovingNames.Count() - 1 );
+}
+
+void CBaseScripted::UpdateOnRemove( void )
+{
+	SB_CallOnRemove( this );
+	BaseClass::UpdateOnRemove();
+}
+
 #ifndef CLIENT_DLL
 // Factories stay registered until the game closes: the engine's dictionary has
 // no way to take one out again. A class whose script is gone on a later map is
@@ -127,6 +157,13 @@ void CBaseScripted::Spawn( void )
 	BaseClass::Spawn();
 
 #ifndef CLIENT_DLL
+	// one made by its own class's OnRemove could go on for ever
+	if ( SB_IsRemovingClass( GetClassname() ) )
+	{
+		Warning( "%s: cannot be spawned from its own OnRemove\n", GetClassname() );
+		UTIL_Remove( this );
+		return;
+	}
 	InitScriptedEntity();
 #endif
 }

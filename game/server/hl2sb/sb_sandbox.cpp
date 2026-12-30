@@ -23,6 +23,9 @@
 #include "networkstringtable_gamedll.h"
 #include "sb_modelindex.h"
 #include "sb_effects.h"
+#include "sb_extras_core.h"
+#include "physics_prop_ragdoll.h"
+#include "takedamageinfo.h"
 #include "qlimits.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -105,6 +108,46 @@ public:
 		SetNextThink( gpGlobals->curtime + TICK_INTERVAL );
 	}
 
+	// sbox.SetHealth: it takes damage, and at 0 becomes a ragdoll
+	void SetBreakable( int health )
+	{
+		m_takedamage = DAMAGE_YES;
+		SetMaxHealth( health );
+		SetHealth( health );
+	}
+
+	virtual void TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr, CDmgAccumulator *pAccumulator )
+	{
+		// where the ragdoll is pushed
+		m_nForceBone = ptr->physicsbone;
+		BaseClass::TraceAttack( info, vecDir, ptr, pAccumulator );
+	}
+
+	virtual int OnTakeDamage( const CTakeDamageInfo &info )
+	{
+		if ( m_takedamage != DAMAGE_YES || info.GetDamage() <= 0 || GetHealth() <= 0 )
+			return 0;
+		SetHealth( GetHealth() - MAX( (int)info.GetDamage(), 1 ) );
+		if ( GetHealth() > 0 )
+			return 1;
+
+		m_takedamage = DAMAGE_NO;
+		CBaseEntity *pRagdoll = NULL;
+		vcollide_t *pCollide = modelinfo->GetVCollide( GetModelIndex() );
+		if ( pCollide && pCollide->solidCount > 0 )
+			pRagdoll = CreateServerRagdoll( this, m_nForceBone, info, COLLISION_GROUP_INTERACTIVE_DEBRIS );
+		if ( L )
+		{
+			BEGIN_LUA_CALL_HOOK( "AnimatedKilled" );
+				lua_pushentity( L, this );
+				lua_pushentity( L, pRagdoll );
+				lua_pushentity( L, info.GetAttacker() );
+			END_LUA_CALL_HOOK( 3, 0 );
+		}
+		UTIL_Remove( this );
+		return 1;
+	}
+
 	void Bounds( Vector &mins, Vector &maxs )
 	{
 		CStudioHdr *pHdr = GetModelPtr();
@@ -184,6 +227,13 @@ public:
 			pLayer->m_nOrder = layer - 1;
 		}
 		return true;
+	}
+
+	// a layer that plays once, at full weight until told otherwise
+	void PlayOnce( int layer, int sequence )
+	{
+		if ( SetAnimation( layer, sequence ) && sequence >= 0 )
+			GetAnimOverlay( layer - 1 )->m_bLooping = false;
 	}
 
 	int GetAnimation( int layer )
@@ -473,6 +523,71 @@ static CSandboxAnimated *CheckAnimated( lua_State *L )
 	return p;
 }
 
+// the layers for the sb_extras module (sbox.PlayGesture). The handles are its
+// only hold on the entity, which may be gone by the next frame
+static CSandboxAnimated *FromHandle( unsigned long ent )
+{
+	return ToAnimated( gEntList.GetBaseEntity( CBaseHandle( ent ) ) );
+}
+
+unsigned long SB_AnimatedCheck( lua_State *L, int idx )
+{
+	CSandboxAnimated *p = ToAnimated( luaL_checkentity( L, idx ) );
+	luaL_argcheck( L, p != NULL, idx, "not an animated entity" );
+	return p->GetRefEHandle().ToInt();
+}
+
+int SB_AnimatedLayerCount()
+{
+	return CSandboxAnimated::LAYERS - 1;
+}
+
+int SB_AnimatedSequenceCount( unsigned long ent )
+{
+	CSandboxAnimated *p = FromHandle( ent );
+	CStudioHdr *pHdr = p ? p->GetModelPtr() : NULL;
+	return pHdr ? pHdr->GetNumSeq() : 0;
+}
+
+bool SB_AnimatedLayerInfo( unsigned long ent, int layer, SBLayer *info )
+{
+	CSandboxAnimated *p = FromHandle( ent );
+	if ( !p || layer < 1 || layer >= CSandboxAnimated::LAYERS )
+		return false;
+	CAnimationLayer *pLayer = p->GetAnimOverlay( layer - 1 );
+	info->active = pLayer->IsActive();
+	info->looping = pLayer->m_bLooping;
+	info->sequence = pLayer->m_nSequence;
+	info->cycle = pLayer->m_flCycle;
+	info->seconds = info->active ? p->SequenceDuration( info->sequence ) : 0;
+	return true;
+}
+
+void SB_AnimatedLayerPlayOnce( unsigned long ent, int layer, int sequence )
+{
+	CSandboxAnimated *p = FromHandle( ent );
+	if ( p && layer >= 1 )
+		p->PlayOnce( layer, sequence );
+}
+
+void SB_AnimatedLayerWeight( unsigned long ent, int layer, float weight )
+{
+	CSandboxAnimated *p = FromHandle( ent );
+	if ( p && layer >= 1 && layer < CSandboxAnimated::LAYERS )
+		p->GetAnimOverlay( layer - 1 )->m_flWeight = weight;
+}
+
+// sbox.SetHealth( figure, health ): damageable from now on, see the hook
+// AnimatedKilled( figure, ragdoll or NULL, attacker )
+static int sbox_SetHealth( lua_State *L )
+{
+	CSandboxAnimated *p = CheckAnimated( L );
+	int health = luaL_checkint( L, 2 );
+	luaL_argcheck( L, health > 0 && health <= 1000000, 2, "1 to 1000000" );
+	p->SetBreakable( health );
+	return 0;
+}
+
 // sbox.SetLayer( entity, layer, sequence ): layer 0 is the base, -1 empties
 static int sbox_SetLayer( lua_State *L )
 {
@@ -718,6 +833,7 @@ static const luaL_Reg sboxlib[] =
 	{ "RemoveClutter", sbox_RemoveClutter },
 	{ "SequenceCount", sbox_SequenceCount },
 	{ "SetBodygroups", sbox_SetBodygroups },
+	{ "SetHealth", sbox_SetHealth },
 	{ "SetLayer", sbox_SetLayer },
 	{ "ShowAnimations", sbox_ShowAnimations },
 	{ "StepSound", sbox_StepSound },

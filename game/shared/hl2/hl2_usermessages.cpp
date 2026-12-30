@@ -49,6 +49,7 @@ void RegisterUserMessages( void )
 	usermessages->Register( "SBoxAnim", -1 );
 	usermessages->Register( "SBoxClean", 0 );
 	usermessages->Register( "SBAudio", -1 );
+	usermessages->Register( "SBNet", -1 );
 #endif
 
 #ifndef _X360

@@ -4,9 +4,10 @@
 # if every check passed.
 #
 # From the repository:  powershell -ExecutionPolicy Bypass -File scripts\hl2sb\test_mp.ps1 [-GameDir <folder>]
+# -GuestWithoutModule: with sb_extras installed, the second game starts without it
 #
 # Close the game first. Only the two processes started here are ever stopped.
-param([string]$GameDir)
+param([string]$GameDir, [switch]$GuestWithoutModule)
 
 $ErrorActionPreference = 'Stop'
 if (-not $GameDir) { $GameDir = Join-Path $env:USERPROFILE 'Documents\hl2mp-mingw' }
@@ -110,7 +111,9 @@ function Get-Position([string]$name, [string]$of) {
 $Expected = 'join.client', 'join.server', 'join.replicated', 'spawn.prop', 'spawn.npc', 'see.guests_prop', 'see.hosts_prop',
 	'tool.weld', 'tool.undo', 'physgun.prop', 'physgun.effect', 'anim.list', 'bot.limit_per_player', 'bot.undo_own_only',
 	'refused.lua', 'refused.commands', 'refused.cheats', 'refused.cleanup', 'leave.things_stay', 'rejoin.undo_nothing',
-	'map.client', 'map.spawn', 'close.client_menu'
+	'map.client', 'map.spawn', 'close.client_menu',
+	'net.down', 'net.up', 'net.forged', 'net.refused', 'net.flood', 'net.still', 'net.log', 'onremove.client',
+	'extras.sound', 'extras.sound_off', 'extras.speech', 'extras.level'
 
 $script:server = $null
 $script:client = $null
@@ -133,6 +136,11 @@ try {
 	Send-Host 'lua_dofile tests/mp_server.lua'
 	# else 127.0.0.1 means "this process" to the engine
 	Send-Host 'net_usesocketsforloopback 1'
+
+	$Module = Join-Path $Mod 'bin\sb_extras.dll'
+	$HasModule = Test-Path $Module
+	# the host has loaded it by now; a loaded DLL can be renamed
+	if ($GuestWithoutModule -and $HasModule) { Move-Item $Module "$Module.off" -Force }
 
 	$script:client = Start-Game @('-x', '7000', '-port', '27016', '-clientport', '27006', '+con_logfile', 'mp_client.log')
 	Send-Guest 'net_usesocketsforloopback 1'
@@ -213,6 +221,68 @@ try {
 	Test-Host 'refused.cheats' "cvar.FindVar('sv_cheats'):GetInt() == 0 and gEntList.NumberOfEdicts() <= MPT.edicts" "gEntList.NumberOfEdicts()"
 	Test-Host 'refused.cleanup' '#SB.Records == MPT.all' '#SB.Records'
 
+	# sbnet both ways over the network, then what a changed client could send
+	Send-Host 'lua_dofile tests/mp_net_server.lua'
+	Send-Guest 'lua_dofile_cl tests/mp_net_client.lua'
+	Send-Host 'lua_dostring MPN.send()' 5
+	Send-Guest "lua_dostring_cl MPT.check('net.down', MPN.down == 1 and MPN.text == NetData(150000), MPN.down)"
+	Send-Guest "lua_dostring_cl sbnet.SendToServer('t_up', NetData(100000))" 12
+	Test-Host 'net.up' 'MPN.up == 1 and MPN.text == NetData(100000) and MPN.from == MPT.guest()' 'MPN.up'
+	Send-Host 'sv_cheats 1' 3
+	# sbnet_forge kind id total offset name textbytes; 15 = name length byte, "t_up", 10
+	Send-Guest 'sbnet_forge 0 500 15 0 t_up 10' 1
+	Test-Host 'net.forged' "MPN.up == 2 and MPN.text == string.rep('x', 10)" 'MPN.up'
+	$from = (Get-Text $HostLog).Length
+	foreach ($forged in '0 501 999999999 0 t_up 10', '1 502 15 0 t_up 10', '0 503 8 0 t_up 500', '0 504 15 10 t_up 5') {
+		Send-Guest "sbnet_forge $forged" 1.2
+	}
+	Test-Host 'net.refused' 'MPN.up == 2' 'MPN.up'
+	# in batches: all at once would overflow the client's own channel
+	$flood = Join-Path $Mod 'cfg\sbnet_flood.cfg'
+	foreach ($batch in 0..4) {
+		(0..34 | ForEach-Object { "sbnet_forge 0 $(600 + 35 * $batch + $_) 15 0 t_up 10" }) | Set-Content $flood -Encoding ASCII
+		Send-Guest 'exec sbnet_flood' 0.5
+	}
+	Start-Sleep -Seconds 2
+	Test-Host 'net.flood' 'MPN.up > 30 and MPN.up < 170' 'MPN.up'
+	(800..819 | ForEach-Object { "sbnet_forge 0 $_ 100000 0 t_up 10" }) | Set-Content $flood -Encoding ASCII
+	Send-Guest 'exec sbnet_flood' 17
+	Remove-Item $flood
+	# the unfinished transfers have timed out and the player is heard again
+	Send-Host 'lua_dostring MPN.up = 0'
+	Send-Guest "lua_dostring_cl sbnet.SendToServer('t_up', 'still here')" 2
+	Test-Host 'net.still' "MPN.up == 1 and MPN.text == 'still here'" 'MPN.up'
+	$said = (Get-Text $HostLog).Substring($from)
+	$reasons = 'a size or kind that is not allowed', 'a broken transfer', 'too many messages', 'too many unfinished transfers'
+	$missing = @($reasons | Where-Object { $said -notmatch "sbnet: refused a message from player \d+: $_" })
+	Add-Content $HostLog ("MPTR|net.log|" + $(if ($said -match 'sbnet: refused') { 'PASS' } else { 'FAIL' }) + "|not printed: $($missing -join ', ')")
+	Send-Host 'sv_cheats 0'
+
+	# OnRemove on the other computer
+	Send-Host 'lua_dostring MPN.create()' 2
+	Send-Guest 'lua_dostring_cl MPN.watch()'
+	Send-Host 'lua_dostring UTIL.Remove(MPN.ent)' 2
+	Send-Guest "lua_dostring_cl MPT.check('onremove.client', MPN.removed == 1, MPN.removed)"
+
+	# the module: a sound from the server, refused when the player says so, and speech
+	Send-Guest 'developer 1'
+	$from = (Get-Text $ClientLog).Length
+	Send-Host 'lua_dostring MPN.sound()' 5
+	$heard = (Get-Text $ClientLog).Substring($from) -match 'sound: server sound \d+, [\d.]+ s late, playing'
+	if (-not $HasModule) { Add-Content $ClientLog 'MPTR|extras.sound|SKIP|' }
+	elseif ($GuestWithoutModule) { Add-Content $ClientLog ("MPTR|extras.sound|" + $(if (-not $heard) { 'PASS' } else { 'FAIL' }) + '|a guest without the module ignores it') }
+	else { Add-Content $ClientLog ("MPTR|extras.sound|" + $(if ($heard) { 'PASS' } else { 'FAIL' }) + '|') }
+	Send-Guest 'sb_audio_server 0'
+	$from = (Get-Text $ClientLog).Length
+	Send-Host 'lua_dostring MPN.sound()' 5
+	$heard = (Get-Text $ClientLog).Substring($from) -match 'sound: server sound \d+'
+	if (-not $HasModule) { Add-Content $ClientLog 'MPTR|extras.sound_off|SKIP|' }
+	else { Add-Content $ClientLog ("MPTR|extras.sound_off|" + $(if (-not $heard) { 'PASS' } else { 'FAIL' }) + '|') }
+	Send-Guest 'sb_audio_server 1'
+	Send-Guest 'developer 0'
+	Send-Host 'lua_dostring MPN.speak()' 8
+	Send-Guest 'lua_dostring_cl MPN.level()' 1
+
 	# leaving: the things stay, and the next one to join does not own them
 	Send-Guest 'disconnect' 4
 	Test-Host 'leave.things_stay' '#SB.Records == MPT.all and MPT.guest() == nil' '#SB.Records'
@@ -248,13 +318,16 @@ finally {
 		if ($game -and -not $game.HasExited) { Stop-Process -Id $game.Id -Force; $null = $game.WaitForExit(15000) }
 	}
 	if (Test-Path $ConfigBackup) { Move-Item $ConfigBackup $Config -Force }
+	$Module = Join-Path $Mod 'bin\sb_extras.dll'
+	if (Test-Path "$Module.off") { Move-Item "$Module.off" $Module -Force }
 
 	$report = New-Object System.Collections.Generic.List[string]
-	$passed = 0; $failed = 0
+	$passed = 0; $failed = 0; $skipped = 0
 	$text = (Get-Text $HostLog) + "`n" + (Get-Text $ClientLog)
 	foreach ($name in $Expected) {
-		$m = [regex]::Match($text, "MPTR\|$([regex]::Escape($name))\|(PASS|FAIL)\|([^\r\n]*)")
-		if ($m.Success -and $m.Groups[1].Value -eq 'PASS') { $passed++; $report.Add("PASS $name $($m.Groups[2].Value)") }
+		$m = [regex]::Match($text, "MPTR\|$([regex]::Escape($name))\|(PASS|FAIL|SKIP)\|([^\r\n]*)")
+		if ($m.Success -and ($m.Groups[1].Value -eq 'SKIP' -or $m.Groups[2].Value -eq 'SKIP')) { $skipped++; $report.Add("SKIP $name") }
+		elseif ($m.Success -and $m.Groups[1].Value -eq 'PASS') { $passed++; $report.Add("PASS $name $($m.Groups[2].Value)") }
 		else { $failed++; $line = "FAIL $name " + $(if ($m.Success) { $m.Groups[2].Value } else { 'no result' }); $report.Add($line); Write-Host $line }
 	}
 	$errors = @([regex]::Matches($text, "(?m)^.*(ConCommand '.*' Failed|sandbox: |stack traceback|Host_Error|lua:\d+:).*$") | ForEach-Object { $_.Value.Trim() })
@@ -262,7 +335,7 @@ finally {
 	else { $passed++; $report.Add('PASS log.no_errors') }
 	if ($problem) { $failed++; $report.Add("FAIL runner $problem"); Write-Host "FAIL runner $problem" }
 
-	$summary = "SUMMARY: $passed passed, $failed failed - " + $(if ($failed) { 'FAILED' } else { 'OK' })
+	$summary = "SUMMARY: $passed passed, $failed failed, $skipped skipped - " + $(if ($failed) { 'FAILED' } else { 'OK' })
 	@("HL2: Sandbox two player test, $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')") + $report + $summary | Set-Content -Path $Results -Encoding UTF8
 	Write-Host $summary
 	Write-Host "Results: $Results"

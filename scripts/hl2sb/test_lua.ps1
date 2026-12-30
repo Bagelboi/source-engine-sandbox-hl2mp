@@ -56,6 +56,7 @@ public static class Drive {
 $report = New-Object System.Collections.Generic.List[string]
 $script:passed = 0
 $script:failed = 0
+$script:skipped = 0
 
 function Add-Result([bool]$ok, [string]$name, [string]$expected, [string]$actual) {
 	if ($ok) { $script:passed++; $tag = 'PASS' } else { $script:failed++; $tag = 'FAIL' }
@@ -464,6 +465,36 @@ try {
 		$from = Get-LineCount
 		Send-Game 'lua_dofile tests/scripted_after.lua'
 		$null = Expect-Log "$phase.server_scripted_after_finished" "@@DONE\|$phase\|server\|scripted_after" $from 30
+
+		# sbnet, ENT:OnRemove and the sb_extras module, once is enough
+		if ($phase -eq 'map1') {
+			function Invoke-Test([string]$side, [string]$suite, [double]$wait = 0.5) {
+				$from = Get-LineCount
+				$command = if ($side -eq 'client') { 'lua_dofile_cl' } else { 'lua_dofile' }
+				Send-Game "$command tests/$suite.lua"
+				$null = Expect-Log "$phase.$($suite)_finished" "@@DONE\|$phase\|$side\|$suite`$" $from 30
+				Start-Sleep -Seconds $wait
+			}
+			Invoke-Test client net_client
+			# 200 KB to the client, then 100 KB back
+			Invoke-Test server net 6
+			Invoke-Test client net_client_after 5
+			Invoke-Test server net_after
+
+			Invoke-Test server onremove 2
+			Invoke-Test client onremove_client
+			Invoke-Test server onremove_remove 1
+			Invoke-Test server onremove_after
+			Invoke-Test client onremove_client_after
+
+			Invoke-Test server extras
+			Invoke-Test client extras_client 1
+			Invoke-Test client extras_client_after
+			# past the ten seconds of the sound limit the tests before used up
+			Start-Sleep -Seconds 11
+			Invoke-Test server extras_speak 12
+			Invoke-Test server extras_after
+		}
 	}
 
 	# the other gamemode, from the next map on
@@ -508,10 +539,11 @@ finally {
 		# every test in the manifest has to have reported, on every map it belongs to
 		$seen = @{}
 		foreach ($line in $lines) {
-			if ($line -match '\[(server|client)\] print: @@T\|([^|]*)\|([^|]*)\|([^|]*)\|(PASS|FAIL)\|([^|]*)\|(.*)$') {
+			if ($line -match '\[(server|client)\] print: @@T\|([^|]*)\|([^|]*)\|([^|]*)\|(PASS|FAIL|SKIP)\|([^|]*)\|(.*)$') {
 				$key = "$($Matches[2]) $($Matches[3]) $($Matches[4])"
-				$ok = $Matches[5] -eq 'PASS' -and $Matches[1] -eq $Matches[3]
-				if (-not $seen.ContainsKey($key) -or -not $ok) { $seen[$key] = @($ok, $Matches[6], $Matches[7]) }
+				$ok = $Matches[5] -ne 'FAIL' -and $Matches[1] -eq $Matches[3]
+				$skip = $ok -and $Matches[5] -eq 'SKIP'
+				if (-not $seen.ContainsKey($key) -or -not $ok) { $seen[$key] = @($ok, $Matches[6], $Matches[7], $skip) }
 			}
 		}
 		$expectedKeys = @{}
@@ -523,7 +555,8 @@ finally {
 				if ($only -and $only -ne $phase) { continue }
 				$key = "$phase $side $name"
 				$expectedKeys[$key] = $true
-				if ($seen.ContainsKey($key)) { Add-Result $seen[$key][0] $key.Replace(' ', '.') $seen[$key][1] $seen[$key][2] }
+				if ($seen.ContainsKey($key) -and $seen[$key][3]) { $script:skipped++; $report.Add("SKIP $($key.Replace(' ', '.'))") }
+				elseif ($seen.ContainsKey($key)) { Add-Result $seen[$key][0] $key.Replace(' ', '.') $seen[$key][1] $seen[$key][2] }
 				else { Add-Result $false $key.Replace(' ', '.') 'a result line' 'none' }
 			}
 		}
@@ -532,7 +565,7 @@ finally {
 		}
 
 		# errors other than the ones the tests provoke on purpose
-		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|boom_script'
+		$provoked = 'boom_(server|client)_map|binary chunks are not allowed|access denied|boom_script|boom in (client )?OnRemove'
 		$unexpected = @($lines | Where-Object { $_ -match '\] (error: |PANIC)' -and $_ -notmatch $provoked })
 		$shown = if ($unexpected.Count) { $unexpected -join ' // ' } else { 'none' }
 		Add-Result ($unexpected.Count -eq 0) 'log.no_unexpected_errors' 'none' $shown
@@ -554,7 +587,7 @@ finally {
 	foreach ($file in $temporary) { Remove-Item $file -ErrorAction SilentlyContinue }
 	foreach ($folder in $temporaryFolders) { Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue }
 
-	$summary = "SUMMARY: $($script:passed) passed, $($script:failed) failed - " + $(if ($script:failed) { 'FAILED' } else { 'OK' })
+	$summary = "SUMMARY: $($script:passed) passed, $($script:failed) failed, $($script:skipped) skipped - " + $(if ($script:failed) { 'FAILED' } else { 'OK' })
 	$header = "HL2: Sandbox Lua tests, $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), maps: $($Maps.Values -join ', ')"
 	@($header) + $report + $summary | Set-Content -Path $Results -Encoding UTF8
 	Write-Host $summary

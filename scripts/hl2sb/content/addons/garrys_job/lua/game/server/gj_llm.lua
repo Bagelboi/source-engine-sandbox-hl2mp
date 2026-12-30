@@ -1,12 +1,12 @@
--- Garry's Job (server): chat completions and "Fetch details". The API key is
--- read here, on the server, and is never printed, sent to a client or given to
--- the bridge by Lua.
+-- Garry's Job (server): chat completions and "Fetch details". The API keys are
+-- read here, on the server, and are never printed, sent to a client or given to
+-- the bridge. gj_speech.lua and gj_stt.lua use them through GJ.ApiKey.
 
 GJ = GJ or {}
 
 local KEYS = "addons/garrys_job/garrys_job_keys.cfg"
 
-local function apiKey( provider )
+function GJ.ApiKey( provider )
   local text = GJ.ReadFile( KEYS, 16384 )
   if ( not text ) then return nil end
   for line in text:gmatch( "[^\r\n]+" ) do
@@ -16,16 +16,33 @@ local function apiKey( provider )
   return nil
 end
 
-local function scrub( text )
-  return ( tostring( text ):gsub( "sk%-[%w%-_%*]+", "[key]" ):sub( 1, 200 ) )
+function GJ.Scrub( text )
+  -- sk-... of OpenAI, sk_... of ElevenLabs
+  return ( tostring( text ):gsub( "sk[%-_][%w%-_%*]+", "[key]" ):sub( 1, 200 ) )
 end
+
+local reasons = { [ 401 ] = "the key was refused", [ 402 ] = "there are no credits left",
+                  [ 403 ] = "the key, plan or voice does not allow it", [ 429 ] = "too many requests, or the limit is reached" }
+
+-- why a speech service said no. Only its error code is repeated, never its text,
+-- which could quote the key
+function GJ.HttpWhy( code, body )
+  local data = util.JSONToTable( body or "" )
+  local detail = type( data ) == "table" and type( data.detail ) == "table" and data.detail
+  local name = detail and ( detail.code or detail.status )
+  if ( type( name ) ~= "string" or #name > 40 or not name:match( "^[%a_]+$" ) ) then name = nil end
+  local why = reasons[ code ] or "the request was refused"
+  if ( name == "quota_exceeded" or name == "insufficient_credits" ) then why = reasons[ 402 ] end
+  return why .. " (HTTP " .. code .. ( name and ( ", " .. name ) or "" ) .. ")"
+end
+local scrub = GJ.Scrub
 
 -- done( text ) or done( nil, why ). opts: json, max_tokens
 function GJ.Chat( system, user, opts, done )
   local name = GJ.data.provider
   local cfg = GJ_CONFIG.llm.providers[ name ]
   if ( not cfg ) then done( nil, "unknown provider" ) return end
-  local key = apiKey( name )
+  local key = GJ.ApiKey( name )
   if ( not key ) then done( nil, "no " .. name .. " key in " .. KEYS ) return end
 
   local request = { model = cfg.model, messages = {

@@ -255,6 +255,7 @@ Test it with `sv_cheats 1` and `ent_create <class>`, or from the spawn menu.
 | `DrawModel` | client | flags: int | int |
 | `EndTouch` | both | other: Entity | - |
 | `Initialize` | both | - | - |
+| `OnRemove` | both | - | - |
 | `PassesTriggerFilters` | server | other: Entity | bool |
 | `StartTouch` | both | other: Entity | - |
 | `Think` | both | - | - |
@@ -263,6 +264,18 @@ Test it with `sv_cheats 1` and `ent_create <class>`, or from the spawn menu.
 | `VPhysicsUpdate` | server | physics: PhysObj | - |
 
 `PassesTriggerFilters` is only for `CBaseTrigger`.
+
+`OnRemove` (built in) runs when the entity is about to be removed, also at a map change, while
+`self` is still valid. An error in it is reported and the removal goes on. An entity of the same
+class cannot be spawned from inside it: it is removed at once. A `CBaseTrigger` calls it on the
+server only.
+
+```lua
+function ENT:OnRemove()
+  if ( _CLIENT ) then return end
+  if ( IsValid( self.figure ) ) then UTIL.Remove( self.figure ) end
+end
+```
 
 Create any entity from server code (`SB.SpawnObject` in part 9 also handles limits and undo):
 
@@ -564,6 +577,31 @@ on it (`sv_hibernate_when_empty`), answers wait until someone joins.
 `util.JSONToTable(text)` returns nil for bad JSON (64 levels at most); `null` entries are left
 out. `util.TableToJSON(table, pretty)`.
 
+### Messages between client and server (built in)
+
+```lua
+-- server
+sbnet.Receive( "shop_buy", function( ply, text )
+  -- check ply and text: a changed client can send anything
+  sbnet.Send( ply, "shop_answer", "bought " .. text )   -- nil instead of ply: everyone
+end )
+-- client
+sbnet.Receive( "shop_answer", function( ply, text ) print( text ) end )   -- ply is nil
+sbnet.SendToServer( "shop_buy", "crate" )
+```
+
+`SendToServer` and `Send` return `true`, or `false` and why not. `Receive( name, nil )` removes a
+receiver. A name is 1 to 64 printable characters without spaces; the text is any bytes, at most
+256 KB. Messages arrive whole and in order, on a later frame; a message nothing receives is
+dropped. A large one takes time: at most 64 KB a second to the server (less at a low frame rate), 128 KB a second to a client.
+
+- To the server a script can have 64 messages or 1 MB waiting, to one client 256 or 4 MB.
+- The server takes from one player at most a burst of 60 messages, then 30 a second, and 768 KB,
+  then 96 KB a second, and 4 unfinished transfers, which are dropped after 15 s. The client's own
+  pacing stays below that; what exceeds it (a changed client) is dropped with a console warning.
+- What is waiting when the map changes or a player leaves is dropped. Nothing is kept for players
+  who join later, and bots have no client to send to.
+
 ### Text in the world
 
 A text every player sees, also players who join later (server):
@@ -641,6 +679,92 @@ Volume is also subject to the player's `volume`.
   6 server requests in 10 seconds. A player can refuse a server's sounds with `sb_audio_server 0`.
 - Files are kept in `hl2sb/cache/sbaudio` under made-up names until the map changes or the game
   quits. Scripts cannot read them.
+
+### The optional module `sb_extras`
+
+The functions below are in `hl2sb/bin/sb_extras.dll`, which a game can be without. Then they are
+`nil` and everything else works. A script checks for one of them:
+
+```lua
+if sbtts then                                  -- server
+  sbtts.Speak{ text = "Hello", entity = npc }
+end
+if sound.PlayData then end                     -- client (there is no sbtts there)
+if sbaudio and sbaudio.Envelope then end       -- either side
+```
+
+The server and each player have the module or not on their own: a player without it hears
+nothing of `sbaudio.PlayData` or `sbtts` and notices nothing else.
+
+**Audio from bytes**, for example the answer of an `HTTP` request:
+
+```lua
+-- server: players = ply or a list, nil for everyone
+local id, why = sbaudio.PlayData{ data = body, players = ply, entity = npc, volume = 1, delay = 0 }
+sbaudio.Stop( id )
+-- client
+sound.PlayData( body, "3d noplay", function( channel, errorId, errorName ) end )
+```
+
+WAV and OGG as for `PlayURL`, 32 MB and 10 minutes at most. `PlayData` returns `nil` and why
+when the bytes are not a sound or a limit is reached: 6 sounds in 10 seconds for a player, 8
+waiting to be sent. `sound.PlayData` reports to its callback before it returns (error 2: not a
+sound, 3: too many, 6 in 10 seconds or 16 loaded). The server's bytes are sent to the client, so
+a large file starts late: about 8 s a megabyte. It then plays from its beginning rather than
+joining late, so players hear it at different times. A client with `sb_audio_server 0` takes
+nothing.
+
+**Loudness:**
+
+```lua
+local levels, seconds = sbaudio.Envelope( data_or_path, 20 )   -- or nil, why
+local now = channel:GetLevel()                                 -- client, 0 to 1
+```
+
+`Envelope` takes the bytes of a sound or a `.wav`/`.ogg` path starting with `sound/`, and 5 to
+100 steps a second. `levels[i]` is the RMS of step `i`, scaled so the loudest step is 1 (all 0
+for near silence). `GetLevel` is the unscaled peak of the next 0.05 s of a playing channel, 0
+when it is not playing. Decoding happens at once: minutes of OGG make the game hitch.
+
+**Speech** (server, Windows voices, nothing outside the game):
+
+```lua
+local voices = sbtts.Voices()                  -- { "Microsoft David Desktop - English (United States)", ... }
+local ok, id = sbtts.Speak{                    -- or false, why
+  text = "Welcome.", voice = "zira",           -- part of a voice's name, optional
+  rate = 0,                                    -- -10 to 10
+  entity = npc,                                -- optional: speaks from it
+  steps = 20,                                  -- of levels, 5 to 100 a second
+  done = function( seconds, levels ) end }     -- or done( nil, why )
+```
+
+Every player hears it. The text is at most 1000 bytes of UTF-8 and is read as plain text: SAPI
+and SSML tags are not interpreted. 8 can wait, and they count towards the 6 sounds in 10
+seconds. `done` runs when the sound has been sent (after 60 s at the latest), so a mouth moved
+from then on is about in time; `levels` are as from `Envelope`. A map change drops what waits,
+without `done`. `id` is the sound's number: `sbaudio.Stop( id )` stops it, also before it was
+made (`done` is then not called).
+
+**Microphone** (client, Windows). Any client script can record while the module is installed,
+also one a server supplies.
+
+```lua
+local ok, why = sbmic.Start()     -- 16 kHz, 16 bit, one channel
+local wav, why = sbmic.Stop()     -- the WAV bytes, or nil
+sbmic.IsRecording()  sbmic.Available()
+```
+
+At most 60 s are kept. A map change or disconnect stops it and drops what was recorded.
+
+**One-shot gestures** on an animated figure (server):
+
+```lua
+local seconds, why = sbox.PlayGesture( ent, ent:LookupSequence( "g_wave" ), 1, 0.2, 0.2 )
+```
+
+`weight` (0 to 1, default 1), `blendIn` and `blendOut` in seconds (default 0.2). It plays once on
+the highest empty layer and empties it afterwards, so the layers a script fills from 1 are left
+alone. The same gesture again starts it anew on its layer.
 
 ## 9. The sandbox gamemode
 
@@ -741,6 +865,8 @@ C++ helpers of the sandbox. They exist in every gamemode of `hl2sb`.
 | `sbox.Animate( ent, yaw )` | server | replaces it by an animated figure and returns that, or nil and the reason. Prefer `SB.Animate` |
 | `sbox.SetLayer( ent, layer, sequence )` | server | plays a looping sequence number; layer 0 is the base, 1 to 15 lie over it, sequence -1 empties |
 | `sbox.GetLayer( ent, layer )`, `sbox.GetLayerCycle( ent, layer )` | server | what plays there (-1 for nothing), how far it is |
+| `sbox.PlayGesture( ent, sequence, weight?, blendIn?, blendOut? )` | server | **needs sb_extras**: plays a sequence once on a free layer; seconds, or nil and why |
+| `sbox.SetHealth( ent, health )` | server | the figure takes damage from now on; at 0 it becomes a ragdoll, the hook `AnimatedKilled( figure, ragdoll, attacker )` runs and the figure is removed |
 | `sbox.StopAll( ent )`, `sbox.SequenceCount( ent )`, `sbox.IsAnimated( ent )` | server | |
 | `sbox.ShowAnimations( ply, ent )` | server | opens the list of animations for that player |
 | `sbox.StepSound( ply, surface )` | server | plays the footstep of that surface, returns the sound |
@@ -882,7 +1008,7 @@ end )
 | Missing | Instead |
 |---|---|
 | Timers | store a time and compare with `gpGlobals.curtime()` in a `Think` hook, see below |
-| General net messages | client to server: `engine.RequestSandbox`. Server to client: `UTIL.ClientPrint`, or engine state that is sent anyway (model, colour, health, `m_iClip2` of a weapon) |
+| Garry's Mod's `net` library | `sbnet` (part 8): a name and a string. `util.TableToJSON` for tables |
 | Networked Lua variables | the same |
 | Sending Lua files to players | every player needs the same files. A client without the script of one of the server's weapons is disconnected with a message |
 | Hot reload | `lua_dofile` for a quick try, map reload for the real thing |
@@ -2776,9 +2902,10 @@ SetVerticalScrollbar
 
 ```text
 PlayURL()
+PlayData(string, string, function)        -- needs sb_extras
 ```
 
-The channel: `Play`, `Pause`, `Stop`, `SetVolume(n)`, `GetVolume`, `SetPos(Vector)`, `SetTime(s)`, `GetTime`, `GetLength`, `GetState`, `IsValid`.
+The channel: `Play`, `Pause`, `Stop`, `SetVolume(n)`, `GetVolume`, `SetPos(Vector)`, `SetTime(s)`, `GetTime`, `GetLength`, `GetState`, `IsValid`, and with sb_extras `GetLevel() -> number`.
 
 ### `HTTP`
 
@@ -2822,7 +2949,28 @@ SetText(?, string)
 ```text
 Play{ url =, players =, pos =, entity =, volume =, delay = } -> int
 Stop(int?, players?)
+PlayData{ data =, players =, pos =, entity =, volume =, delay = } -> int?, string?   -- needs sb_extras
+Envelope(string, int) -> table?, number|string      -- needs sb_extras; also on the client
 ```
+
+### `sbnet`
+
+*Server:* `Send(Player?, string, string) -> bool, string?`, `Receive(string, function?)`.
+*Client:* `SendToServer(string, string) -> bool, string?`, `Receive(string, function?)`.
+
+### `sbtts`
+
+*Server only, needs sb_extras:*
+
+```text
+Speak{ text =, voice =, rate =, entity =, steps =, done = } -> true, int | false, string
+Voices() -> table
+```
+
+### `sbmic`
+
+*Client only, needs sb_extras:* `Start() -> bool, string?`, `Stop() -> string? , string?`,
+`IsRecording() -> bool`, `Available() -> bool`.
 
 ### `Button`
 
