@@ -80,6 +80,10 @@ def build(bld):
 			libs += ['WINHTTP', 'WS2_32'] # HTTP for scripts
 			if bld.env.DEFINES_VORBIS:
 				libs += ['VORBIS'] # downloaded OGG sounds
+		else:
+			libs += ['CURL'] # HTTP for scripts
+			if bld.env.DEFINES_VORBIS:
+				libs += ['VORBIS']
 
 	source += game["sources"] + ['../../public/tier0/memoverride.cpp']
 	includes += game["includes"]

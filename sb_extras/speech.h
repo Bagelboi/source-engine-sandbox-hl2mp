@@ -1,6 +1,7 @@
 //===========================================================================//
 //
-// Purpose: text to PCM with Windows speech (SAPI), on a thread of its own.
+// Purpose: text to PCM with Windows speech (SAPI), elsewhere with eSpeak NG
+//          if it is installed, on a thread of its own.
 //          Nothing here touches the game or Lua.
 //
 //===========================================================================//

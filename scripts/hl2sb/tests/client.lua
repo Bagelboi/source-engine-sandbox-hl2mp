@@ -49,7 +49,7 @@ T.ok("bytecode_include", "does not run", function()
 end)
 
 ------------------------------------------------------------------ paths -------
-local gamedir = package.path:match("^(.*)\\lua\\includes\\modules\\%?%.lua;?$")
+local gamedir = package.path:match("^(.*)[\\/]lua[\\/]includes[\\/]modules[\\/]%?%.lua;?$")
 T.ok("gamedir_known", "game directory from package.path", function() return gamedir ~= nil, package.path end)
 gamedir = gamedir or "?"
 
@@ -111,7 +111,9 @@ T.ok("include_dotdot_inside", "runs", function()
   include("../tests/included.lua")
   return LUATEST_INCLUDED == 1
 end)
-T.ok("loadfile_relative", "loads", function() return loadfile("LUA/Tests\\included.lua") ~= nil end)
+-- the case of names only matters where the file system is not Windows'
+local relative = gamedir:sub(1, 1) == "/" and "lua/tests\\included.lua" or "LUA/Tests\\included.lua"
+T.ok("loadfile_relative", "loads", function() return loadfile(relative) ~= nil end)
 T.ok("loadfile_absolute", "loads", function() return loadfile(gamedir .. "\\lua\\tests\\included.lua") ~= nil end)
 
 T.done("base")

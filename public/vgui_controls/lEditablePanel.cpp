@@ -12,7 +12,7 @@
 #include "luamanager.h"
 #include "luasrclib.h"
 #include <vgui_controls/lPanel.h>
-#include <vgui/lvgui.h>
+#include <vgui/LVGUI.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

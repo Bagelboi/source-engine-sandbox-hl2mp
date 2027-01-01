@@ -129,7 +129,7 @@ function GJ.Load()
     -- saved by an earlier version
     if ( settings.voice == "openai" ) then
       data.voice = "windows"
-      GJ.notice = "Garry's Job: the OpenAI voice was removed, Windows voices are used."
+      GJ.notice = "Garry's Job: the OpenAI voice was removed, the built in voices are used."
     end
     if ( known( GJ_CONFIG.speech_to_text.order, settings.stt ) ) then data.stt = settings.stt end
   end

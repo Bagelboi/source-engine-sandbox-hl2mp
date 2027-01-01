@@ -2,7 +2,7 @@
 
 A fork of [Source Engine: Community Edition](https://github.com/SourceEngine-CommunityEdition/source) that
 
-- builds and runs **Half-Life 2: Deathmatch** (`hl2mp`) as a 64-bit Windows game with **MinGW-w64**, without Visual Studio;
+- builds and runs **Half-Life 2: Deathmatch** (`hl2mp`) as a 64-bit Windows game with **MinGW-w64**, without Visual Studio, and as a 64-bit [Linux game](#linux);
 - runs **without Steam**: a small stub (`stub_steam`) takes the place of `steam_api.dll`;
 - adds **Half-Life 2: Sandbox** (`hl2sb`), a sandbox mode scripted in **Lua**, merged from the [hl2sb](https://github.com/Bagelboi/hl2sb-src-ai) mod and extended in the style of Garry's Mod.
 
@@ -97,6 +97,47 @@ python waf configure -T release -d --build-games=hl2sb \
 python waf install
 unset WAFLOCK
 ```
+
+### Linux
+
+Tested on Fedora 42. The packages (other distributions have the same under similar names):
+
+```bash
+sudo dnf install gcc gcc-c++ pkgconf-pkg-config \
+  'pkgconfig(sdl2)' 'pkgconfig(openal)' 'pkgconfig(libcurl)' 'pkgconfig(opus)' 'pkgconfig(vorbis)' \
+  'pkgconfig(libedit)' 'pkgconfig(freetype2)' 'pkgconfig(fontconfig)' 'pkgconfig(zlib)' \
+  'pkgconfig(bzip2)' 'pkgconfig(libpng)' 'pkgconfig(libjpeg)' espeak-ng
+```
+
+`libedit` is for the dedicated server. `espeak-ng` is only needed to run: it speaks where Windows has its own voices. Without it `sbtts.Speak` is refused. If Anaconda is installed, leave it out of `PATH` while building, or its libraries are mixed in.
+
+```bash
+# the engine and Half-Life 2: Deathmatch
+python3 waf configure -T release --disable-warns --build-games=hl2mp --enable-opus \
+  -o ../build-linux-hl2mp --prefix=../install-linux-hl2mp
+python3 waf install
+
+# the sandbox's client and server, and the optional sb_extras module
+export WAFLOCK=.lock-waf_hl2sb
+python3 waf configure -T release --disable-warns --build-games=hl2sb \
+  -o ../build-linux-hl2sb --prefix=../install-linux-hl2sb
+python3 waf build --targets=client,server,sb_extras
+
+# optional, the dedicated server
+export WAFLOCK=.lock-waf_dedicated
+python3 waf configure -T release -d --disable-warns --build-games=hl2sb \
+  -o ../build-linux-dedicated --prefix=../install-linux-dedicated
+python3 waf install
+unset WAFLOCK
+```
+
+The game folder is set up as described below, with these differences:
+
+- Delete `client.so` and `server.so` from Steam's `hl2mp/bin`.
+- `hl2sb/bin` gets `libclient.so` and `libserver.so` from `build-linux-hl2sb/game`, and `libsb_extras.so` from `build-linux-hl2sb/sb_extras`, renamed to `sb_extras.so`.
+- The scripts are installed with `python3 scripts/hl2sb/install_content.py <game folder>`. It also links a `gmod9` pack (`--remove-links` takes the links away), and copies `play_sandbox.sh` and `dedicated_server.sh` into the game folder: start those.
+- The tests are `test_lua.py` and `test_mp.py` in `scripts/hl2sb`, both with the game folder as argument.
+- On Wayland the game has to run through XWayland (`SDL_VIDEODRIVER=x11`, which `play_sandbox.sh` sets).
 
 ## Setting up the game folder
 

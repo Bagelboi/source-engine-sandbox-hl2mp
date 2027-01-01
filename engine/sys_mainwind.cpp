@@ -32,6 +32,11 @@
 #else
 	#error
 #endif
+#ifdef POSIX
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include "appframework/ilaunchermgr.h"
 
 #include "igame.h"
@@ -396,8 +401,61 @@ void CGame::DispatchInputEvent( const InputEvent_t &event )
 }
 
 
+#ifdef POSIX
+//-----------------------------------------------------------------------------
+// Purpose: console commands from another program, what WM_COPYDATA is on Windows.
+//			-cmdpipe <file>: a named pipe (mkfifo) of the same user, one command
+//			a line. Only looked at when the option is given.
+//-----------------------------------------------------------------------------
+static void ReadCommandPipe()
+{
+	static int s_nPipe = -2;
+	if ( s_nPipe == -2 )
+	{
+		s_nPipe = -1;
+		const char *pName = CommandLine()->ParmValue( "-cmdpipe", (const char *)NULL );
+		if ( !pName )
+			return;
+		// for writing too: else it ends when the other program closes it
+		s_nPipe = open( pName, O_RDWR | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW );
+		struct stat info;
+		if ( s_nPipe >= 0 && ( fstat( s_nPipe, &info ) != 0 || !S_ISFIFO( info.st_mode ) || info.st_uid != getuid() ) )
+		{
+			close( s_nPipe );
+			s_nPipe = -1;
+		}
+		if ( s_nPipe < 0 )
+			Warning( "-cmdpipe: %s is not a named pipe of yours\n", pName );
+	}
+	if ( s_nPipe < 0 )
+		return;
+
+	static char s_Line[1024];
+	static int s_nLength;
+	char buffer[1024];
+	int got = read( s_nPipe, buffer, sizeof( buffer ) );
+	for ( int i = 0; i < got; i++ )
+	{
+		if ( buffer[i] != '\n' )
+		{
+			if ( s_nLength < (int)sizeof( s_Line ) - 1 )
+				s_Line[s_nLength++] = buffer[i];
+			continue;
+		}
+		s_Line[s_nLength] = 0;
+		s_nLength = 0;
+		Cbuf_AddText( s_Line );
+		Cbuf_AddText( "\n" );
+	}
+}
+#endif
+
 void CGame::DispatchAllStoredGameMessages()
 {
+#ifdef POSIX
+	ReadCommandPipe();
+#endif
+
 #if !defined( NO_VCR )
 	if ( VCRGetMode() == VCR_Playback )
 	{

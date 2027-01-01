@@ -192,7 +192,7 @@ def define_platform(conf):
 	if conf.options.DEDICATED:
 		conf.options.SDL = False
 		conf.define('DEDICATED', 1)
-		if conf.env.DEST_OS == 'win32':
+		if conf.env.DEST_OS in ['win32', 'linux']:
 			# its engine.dll is not the game's: a folder beside bin, for one game folder with both
 			conf.define('ENGINE_BIN_DIR', 'bin_dedicated')
 
@@ -415,6 +415,9 @@ def check_deps(conf):
 				conf.check_cfg(package='libjpeg', uselib_store='JPEG', args=['--cflags', '--libs'])
 				conf.check_cfg(package='libpng', uselib_store='PNG', args=['--cflags', '--libs'])
 				conf.check_cfg(package='libcurl', uselib_store='CURL', args=['--cflags', '--libs'])
+				# OGG Vorbis for downloaded sounds. Without it OGG files are refused at run time
+				if conf.check_cfg(package='vorbisfile', uselib_store='VORBIS', args=['--cflags', '--libs'], mandatory=False):
+					conf.env.DEFINES_VORBIS = ['SB_HAVE_VORBIS']
 			conf.check_cfg(package='zlib', uselib_store='ZLIB', args=['--cflags', '--libs'])
 
 			if conf.options.OPUS:
@@ -708,6 +711,7 @@ def build(bld):
 	if bld.env.DEST_OS == 'win32':
 		projects['game'] += ['utils/bzip2']
 		projects['dedicated'] += ['utils/bzip2', 'inputsystem', 'vgui2/src', 'vgui2/vgui_surfacelib']
+	if bld.env.DEST_OS in ['win32', 'linux']:
 		# runs twice in one process (clangdb first), so the list may already be done
 		if bld.env.GAMES == 'hl2sb' and 'game/server' in projects['dedicated']:
 			projects['dedicated'].remove('game/server') # it runs the game's own server.dll

@@ -601,7 +601,7 @@ static int sbtts_Speak( lua_State *L )
 
 	const char *why = NULL;
 	if ( !Speech_Available() )
-		why = "speech is only available on Windows";
+		why = "speech needs Windows, or eSpeak NG (libespeak-ng.so.1)";
 	else if ( !textLength || strlen( text ) != textLength )
 		why = "no text";
 	else if ( textLength > SPEECH_MAX_TEXT )

@@ -14,7 +14,7 @@
 #include "vgui_controls/Controls.h"
 #include "luamanager.h"
 #include "luasrclib.h"
-#include "vgui/lvgui.h"
+#include "vgui/LVGUI.h"
 #include "vgui_controls/lPanel.h"
 #include "lColor.h"
 

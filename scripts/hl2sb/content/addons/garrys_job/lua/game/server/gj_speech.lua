@@ -1,5 +1,5 @@
 -- Garry's Job (server): voices and lip sync. A line is spoken by Windows
--- (sbtts), by DeepInfra or ElevenLabs (HTTP), or by the optional bridge (Kitten,
+-- (sbtts; eSpeak NG on Linux), by DeepInfra or ElevenLabs (HTTP), or by the optional bridge (Kitten,
 -- Piper, eSpeak). The bytes are played with sbaudio.PlayData and measured with
 -- sbaudio.Envelope, all of the sb_extras module; without it the line is only
 -- read. A voice that fails is replaced by the Windows one.
@@ -20,7 +20,9 @@ local function available()
   return sbaudio ~= nil and sbaudio.PlayData ~= nil and sbtts ~= nil
 end
 
-local names = { windows = "Windows voices", deepinfra = "DeepInfra speech (paid)",
+-- the setting is called "windows" on Linux too, where eSpeak NG is what speaks
+local linux = package.config:sub( 1, 1 ) == "/"
+local names = { windows = linux and "eSpeak NG voices (built in)" or "Windows voices", deepinfra = "DeepInfra speech (paid)",
                 elevenlabs = "ElevenLabs speech (paid)", kitten = "Kitten TTS (bridge)", piper = "Piper (bridge)", espeak = "eSpeak NG (bridge)" }
 
 -- which voice is heard, said in the chat when it changes

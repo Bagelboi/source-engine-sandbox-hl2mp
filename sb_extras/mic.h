@@ -1,6 +1,6 @@
 //===========================================================================//
 //
-// Purpose: the microphone, 16 kHz mono 16 bit, through WinMM. Nothing here
+// Purpose: the microphone, 16 kHz mono 16 bit, through WinMM (elsewhere SDL). Nothing here
 //          touches the game or Lua.
 //
 //===========================================================================//

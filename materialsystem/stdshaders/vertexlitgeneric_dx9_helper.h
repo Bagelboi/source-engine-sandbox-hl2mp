@@ -54,7 +54,7 @@ struct VertexLitGeneric_DX9_Vars_t
 	int m_nFlashlightNoLambert;
 	int m_nFlashlightTexture;
 	int m_nFlashlightTextureFrame;
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 	int m_nLightmap;
 #endif
 
@@ -70,7 +70,7 @@ struct VertexLitGeneric_DX9_Vars_t
 	int m_nPhongWarpTexture;	
 	int m_nPhongBoost;
 	int m_nPhongFresnelRanges;
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 	int m_nPhongExponentFactor;
 #endif
 	int m_nSelfIllumEnvMapMask_Alpha;

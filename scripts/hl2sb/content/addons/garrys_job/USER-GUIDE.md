@@ -96,7 +96,8 @@ Open it with `gj_menu` in the console, or the key you chose.
 - **Pause / go on** stops it for a moment. The line being spoken is said again from the start when you go on.
 - **Stop** ends it early. You still get a grade if you answered at least once.
 - **Restart** throws the current interview away, without a grade, and starts a new one.
-- **Their voice** is how the interviewers sound. `windows` is free and needs no setup. `deepinfra` and
+- **Their voice** is how the interviewers sound. `windows` is free and needs no setup (on Linux it is
+  eSpeak NG, from the `espeak-ng` package). `deepinfra` and
   `elevenlabs` cost money and need their key. The other three need extra programs; see
   [README.md](README.md).
 - **Your speech** is the service that turns your voice into text.

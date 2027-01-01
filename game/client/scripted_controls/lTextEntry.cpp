@@ -20,7 +20,7 @@
 #include "luamanager.h"
 #include "luasrclib.h"
 #include <vgui_controls/lPanel.h>
-#include <vgui/lvgui.h>
+#include <vgui/LVGUI.h>
 #include "lColor.h"
 #include "scripted_controls/lTextEntry.h"
 

@@ -14,6 +14,14 @@
 #define SANDBOX_MAX_PATH	260
 #define SANDBOX_MAX_DEPTH	64
 
+#ifdef _WIN32
+#define SANDBOX_SLASH		'\\'
+#define SANDBOX_SLASH_STR	"\\"
+#else
+#define SANDBOX_SLASH		'/'
+#define SANDBOX_SLASH_STR	"/"
+#endif
+
 static char s_szRoot[ SANDBOX_MAX_PATH ];
 
 static char LowerChar( char c )
@@ -31,9 +39,24 @@ static bool StartsWithNoCase( const char *s, const char *prefix )
 	return true;
 }
 
-static bool HasDriveLetter( const char *s )
+// Compares as the file system does: case matters everywhere but on Windows.
+static bool PathStartsWith( const char *s, const char *prefix )
 {
+#ifdef _WIN32
+	return StartsWithNoCase( s, prefix );
+#else
+	return strncmp( s, prefix, strlen( prefix ) ) == 0;
+#endif
+}
+
+// "X:..." on Windows, "/..." elsewhere
+static bool IsAbsolute( const char *s )
+{
+#ifdef _WIN32
 	return LowerChar( s[0] ) >= 'a' && LowerChar( s[0] ) <= 'z' && s[1] == ':';
+#else
+	return s[0] == '/';
+#endif
 }
 
 // "con", "com1.lua" and friends name devices, not files.
@@ -59,22 +82,31 @@ static bool IsDeviceName( const char *s, size_t len )
 
 // Turns "X:\a\b\..\c" or "X:/a//./c" into "X:\a\c". Refuses UNC and device paths,
 // drive-relative paths, streams, wildcards, names Windows would silently alter
-// (trailing dot or space) and ".." above the drive.
+// (trailing dot or space) and ".." above the drive. Elsewhere "/a/b/../c" becomes
+// "/a/c" by the same rules; a backslash separates there too, it is never part of a name.
 static bool NormalisePath( const char *in, char *out, size_t size )
 {
 	size_t length = strlen( in );
 	if ( length < 3 || length >= SANDBOX_MAX_PATH || size < SANDBOX_MAX_PATH )
 		return false;
-	if ( !HasDriveLetter( in ) || ( in[2] != '\\' && in[2] != '/' ) )
+	if ( !IsAbsolute( in ) )
 		return false;
 
 	size_t ends[ SANDBOX_MAX_DEPTH ];
 	int depth = 0;
+#ifdef _WIN32
+	if ( in[2] != '\\' && in[2] != '/' )
+		return false;
 	size_t used = 2;
 	out[0] = in[0];
 	out[1] = ':';
 
 	const char *p = in + 3;
+#else
+	size_t used = 0;
+
+	const char *p = in + 1;
+#endif
 	while ( *p )
 	{
 		size_t n = 0;
@@ -99,7 +131,7 @@ static bool NormalisePath( const char *in, char *out, size_t size )
 			if ( depth == SANDBOX_MAX_DEPTH || used + n + 2 > size )
 				return false;
 			ends[ depth++ ] = used;
-			out[ used++ ] = '\\';
+			out[ used++ ] = SANDBOX_SLASH;
 			memcpy( out + used, p, n );
 			used += n;
 		}
@@ -125,7 +157,7 @@ int luasrc_SandboxFilter( const char *filename, char *resolved, size_t size )
 		return 0;
 
 	char full[ SANDBOX_MAX_PATH * 2 ];
-	if ( HasDriveLetter( filename ) )
+	if ( IsAbsolute( filename ) )
 	{
 		if ( strlen( filename ) >= sizeof( full ) )
 			return 0;
@@ -139,7 +171,7 @@ int luasrc_SandboxFilter( const char *filename, char *resolved, size_t size )
 		if ( strlen( s_szRoot ) + 1 + strlen( filename ) >= sizeof( full ) )
 			return 0;
 		strcpy( full, s_szRoot );
-		strcat( full, "\\" );
+		strcat( full, SANDBOX_SLASH_STR );
 		strcat( full, filename );
 	}
 
@@ -147,19 +179,19 @@ int luasrc_SandboxFilter( const char *filename, char *resolved, size_t size )
 		return 0;
 
 	size_t rootLength = strlen( s_szRoot );
-	if ( !StartsWithNoCase( resolved, s_szRoot ) )
+	if ( !PathStartsWith( resolved, s_szRoot ) )
 		return 0;
 	const char *rest = resolved + rootLength;
-	if ( !StartsWithNoCase( rest, "\\lua\\" ) && !StartsWithNoCase( rest, "\\gamemodes\\" ) )
+	if ( !PathStartsWith( rest, SANDBOX_SLASH_STR "lua" SANDBOX_SLASH_STR ) && !PathStartsWith( rest, SANDBOX_SLASH_STR "gamemodes" SANDBOX_SLASH_STR ) )
 	{
 		// addons\<name>\lua\ and nothing else of an addon
-		if ( !StartsWithNoCase( rest, "\\addons\\" ) )
+		if ( !PathStartsWith( rest, SANDBOX_SLASH_STR "addons" SANDBOX_SLASH_STR ) )
 			return 0;
-		const char *addon = strchr( rest + 8, '\\' );
-		if ( !addon || !StartsWithNoCase( addon, "\\lua\\" ) )
+		const char *addon = strchr( rest + 8, SANDBOX_SLASH );
+		if ( !addon || !PathStartsWith( addon, SANDBOX_SLASH_STR "lua" SANDBOX_SLASH_STR ) )
 			return 0;
 	}
 
 	size_t length = strlen( resolved );
-	return length > 4 && StartsWithNoCase( resolved + length - 4, ".lua" );
+	return length > 4 && PathStartsWith( resolved + length - 4, ".lua" );
 }

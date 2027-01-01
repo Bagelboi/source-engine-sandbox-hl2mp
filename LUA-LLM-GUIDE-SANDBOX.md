@@ -682,7 +682,7 @@ Volume is also subject to the player's `volume`.
 
 ### The optional module `sb_extras`
 
-The functions below are in `hl2sb/bin/sb_extras.dll`, which a game can be without. Then they are
+The functions below are in `hl2sb/bin/sb_extras.dll` (`sb_extras.so` on Linux), which a game can be without. Then they are
 `nil` and everything else works. A script checks for one of them:
 
 ```lua
@@ -726,7 +726,7 @@ local now = channel:GetLevel()                                 -- client, 0 to 1
 for near silence). `GetLevel` is the unscaled peak of the next 0.05 s of a playing channel, 0
 when it is not playing. Decoding happens at once: minutes of OGG make the game hitch.
 
-**Speech** (server, Windows voices, nothing outside the game):
+**Speech** (server; the Windows voices, on Linux those of eSpeak NG if it is installed; no program is started):
 
 ```lua
 local voices = sbtts.Voices()                  -- { "Microsoft David Desktop - English (United States)", ... }
@@ -745,7 +745,7 @@ from then on is about in time; `levels` are as from `Envelope`. A map change dro
 without `done`. `id` is the sound's number: `sbaudio.Stop( id )` stops it, also before it was
 made (`done` is then not called).
 
-**Microphone** (client, Windows). Any client script can record while the module is installed,
+**Microphone** (client). Any client script can record while the module is installed,
 also one a server supplies.
 
 ```lua

@@ -8,6 +8,8 @@
 //          again, and the check is on the address WinHTTP is about to connect
 //          to, not on the name in the URL.
 //
+//          Elsewhere than on Windows libcurl does the same work.
+//
 //===========================================================================//
 
 #ifdef _WIN32
@@ -16,6 +18,15 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <arpa/inet.h>
+#include <curl/curl.h>
+#include <netinet/in.h>
+#include <pthread.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <atomic>
 #endif
 
 #include <string.h>
@@ -55,8 +66,6 @@ void SB_HttpSettings()
 	s_pAllowLocal = Setting( "sb_http_allow_local", "0",
 		"Lets script HTTP requests reach this computer and the local network. For developing only." );
 }
-
-#ifdef _WIN32
 
 //-----------------------------------------------------------------------------
 // Addresses
@@ -101,6 +110,8 @@ static bool PublicV6( const unsigned char *a )
 		return false;
 	return true;
 }
+
+#ifdef _WIN32
 
 // an address written out, as WinHTTP reports it
 static bool PublicAddress( const wchar_t *text )
@@ -616,12 +627,410 @@ void SB_HttpCancelAll()
 
 #else // !_WIN32
 
+//-----------------------------------------------------------------------------
+// The same over libcurl. Each request has a thread of its own, which alone
+// touches its handles. curl follows no redirect by itself and asks OpenSocket()
+// for every connection, with the address it is about to connect to.
+//-----------------------------------------------------------------------------
+struct Job
+{
+	SBHttpRequest request;
+	SBHttpResult result;
+	SBHttpDone done;
+	SBHttpDrop drop;
+	void *context;
+	bool allowLocal;
+
+	pthread_t thread;
+	bool started;
+	std::atomic< bool > cancel;
+	std::atomic< bool > finished;	// the thread has nothing more to do
+
+	// the thread's own
+	bool blocked;			// an address was refused
+	bool tooLarge;
+};
+
+static long long Now()
+{
+	timespec now;
+	clock_gettime( CLOCK_MONOTONIC, &now );
+	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+static curl_socket_t OpenSocket( void *context, curlsocktype, struct curl_sockaddr *address )
+{
+	Job *job = (Job *)context;
+	if ( !job->allowLocal )
+	{
+		bool ok = false;
+		if ( address->family == AF_INET )
+			ok = PublicV4( (const unsigned char *)&( (const sockaddr_in *)&address->addr )->sin_addr );
+		else if ( address->family == AF_INET6 )
+			ok = PublicV6( (const unsigned char *)&( (const sockaddr_in6 *)&address->addr )->sin6_addr );
+		if ( !ok )
+		{
+			job->blocked = true;
+			return CURL_SOCKET_BAD;
+		}
+	}
+	return socket( address->family, address->socktype | SOCK_CLOEXEC, address->protocol );
+}
+
+static size_t Receive( char *data, size_t size, size_t count, void *context )
+{
+	Job *job = (Job *)context;
+	size_t length = size * count;
+	if ( length > job->request.maxBytes || job->result.body.size() > job->request.maxBytes - length )
+	{
+		job->tooLarge = true;
+		return 0;
+	}
+	job->result.body.append( data, length );
+	return length;
+}
+
+static size_t ReceiveHeader( char *data, size_t size, size_t count, void *context )
+{
+	Job *job = (Job *)context;
+	size_t length = size * count;
+	std::string line( data, length );
+	while ( !line.empty() && ( line[line.size() - 1] == '\n' || line[line.size() - 1] == '\r' ) )
+		line.erase( line.size() - 1 );
+	// a new status line: what came before was a "100 Continue"
+	if ( !line.compare( 0, 5, "HTTP/" ) )
+		job->result.headers.clear();
+	size_t colon = line.find( ':' );
+	if ( colon != std::string::npos && colon > 0 && job->result.headers.size() < 128 )
+	{
+		size_t value = line.find_first_not_of( " \t", colon + 1 );
+		job->result.headers.push_back( std::make_pair( line.substr( 0, colon ),
+			value == std::string::npos ? std::string() : line.substr( value ) ) );
+	}
+	return length;
+}
+
+static std::string ErrorText( CURLcode code )
+{
+	switch ( code )
+	{
+	case CURLE_COULDNT_RESOLVE_HOST:	return "the host name was not found";
+	case CURLE_COULDNT_CONNECT:			return "cannot connect";
+	case CURLE_OPERATION_TIMEDOUT:		return "timed out";
+	case CURLE_SSL_CONNECT_ERROR:
+	case CURLE_PEER_FAILED_VERIFICATION:
+	case CURLE_SSL_CACERT_BADFILE:		return "the server's certificate or TLS connection was not accepted";
+	case CURLE_GOT_NOTHING:
+	case CURLE_PARTIAL_FILE:
+	case CURLE_SEND_ERROR:
+	case CURLE_RECV_ERROR:				return "the connection broke";
+	case CURLE_UNSUPPORTED_PROTOCOL:
+	case CURLE_WEIRD_SERVER_REPLY:		return "the server's answer was not HTTP";
+	default:							break;
+	}
+	char buf[128];
+	V_snprintf( buf, sizeof( buf ), "the request failed (%s)", curl_easy_strerror( code ) );
+	return buf;
+}
+
+static std::string UrlPart( CURLU *url, CURLUPart part )
+{
+	char *text = NULL;
+	std::string value;
+	if ( curl_url_get( url, part, &text, 0 ) == CURLUE_OK && text )
+		value = text;
+	curl_free( text );
+	return value;
+}
+
+// where a request goes: a redirect elsewhere does not get the credentials
+static std::string Origin( CURLU *url )
+{
+	char *port = NULL;
+	curl_url_get( url, CURLUPART_PORT, &port, CURLU_DEFAULT_PORT );
+	std::string origin = UrlPart( url, CURLUPART_SCHEME ) + "://" + UrlPart( url, CURLUPART_HOST ) + ":" + ( port ? port : "" );
+	curl_free( port );
+	return origin;
+}
+
+// one hop. true when job->result is the answer or an error; false to follow
+// the redirect now in url
+static bool Hop( Job *job, CURLM *multi, CURLU *url, const std::string &firstOrigin, std::string &method, std::string &body, long long deadline )
+{
+	std::string scheme = UrlPart( url, CURLUPART_SCHEME );
+	if ( ( scheme != "http" && scheme != "https" ) || UrlPart( url, CURLUPART_HOST ).empty() )
+	{
+		job->result.error = "not an http or https address";
+		return true;
+	}
+	if ( !UrlPart( url, CURLUPART_USER ).empty() || !UrlPart( url, CURLUPART_PASSWORD ).empty() )
+	{
+		job->result.error = "a user name in the address is not allowed";
+		return true;
+	}
+
+	CURL *curl = curl_easy_init();
+	if ( !curl )
+	{
+		job->result.error = "the request failed";
+		return true;
+	}
+
+	bool elsewhere = Origin( url ) != firstOrigin, hasType = false;
+	curl_slist *headers = NULL;
+	for ( size_t i = 0; i < job->request.headers.size(); i++ )
+	{
+		const std::string &name = job->request.headers[i].first, &value = job->request.headers[i].second;
+		if ( elsewhere && ( !V_stricmp( name.c_str(), "Authorization" ) || !V_stricmp( name.c_str(), "Cookie" ) ||
+							V_stristr( name.c_str(), "api-key" ) || V_stristr( name.c_str(), "token" ) ) )
+			continue;
+		hasType = hasType || !V_stricmp( name.c_str(), "Content-Type" );
+		// curl takes "Name:" as "leave it out" and "Name;" as an empty one
+		headers = curl_slist_append( headers, ( value.empty() ? name + ";" : name + ": " + value ).c_str() );
+	}
+	headers = curl_slist_append( headers, "Expect:" );
+	if ( !hasType )
+		headers = curl_slist_append( headers, "Content-Type:" );
+
+	curl_easy_setopt( curl, CURLOPT_CURLU, url );
+	curl_easy_setopt( curl, CURLOPT_PROTOCOLS, (long)( CURLPROTO_HTTP | CURLPROTO_HTTPS ) );
+	curl_easy_setopt( curl, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_1_1 );
+	curl_easy_setopt( curl, CURLOPT_FOLLOWLOCATION, 0L );
+	// no proxy: the address checked has to be the server's own
+	curl_easy_setopt( curl, CURLOPT_PROXY, "" );
+	curl_easy_setopt( curl, CURLOPT_NETRC, (long)CURL_NETRC_IGNORED );
+	curl_easy_setopt( curl, CURLOPT_FRESH_CONNECT, 1L );
+	curl_easy_setopt( curl, CURLOPT_FORBID_REUSE, 1L );
+	curl_easy_setopt( curl, CURLOPT_NOSIGNAL, 1L );
+	curl_easy_setopt( curl, CURLOPT_USERAGENT, "hl2sb" );
+	curl_easy_setopt( curl, CURLOPT_HTTPHEADER, headers );
+	curl_easy_setopt( curl, CURLOPT_OPENSOCKETFUNCTION, OpenSocket );
+	curl_easy_setopt( curl, CURLOPT_OPENSOCKETDATA, job );
+	curl_easy_setopt( curl, CURLOPT_WRITEFUNCTION, Receive );
+	curl_easy_setopt( curl, CURLOPT_WRITEDATA, job );
+	curl_easy_setopt( curl, CURLOPT_HEADERFUNCTION, ReceiveHeader );
+	curl_easy_setopt( curl, CURLOPT_HEADERDATA, job );
+	if ( method == "HEAD" )
+		curl_easy_setopt( curl, CURLOPT_NOBODY, 1L );
+	else if ( !body.empty() || method == "POST" || method == "PUT" || method == "PATCH" )
+	{
+		curl_easy_setopt( curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body.size() );
+		curl_easy_setopt( curl, CURLOPT_POSTFIELDS, body.c_str() );
+		curl_easy_setopt( curl, CURLOPT_CUSTOMREQUEST, method.c_str() );
+	}
+	else if ( method != "GET" )
+		curl_easy_setopt( curl, CURLOPT_CUSTOMREQUEST, method.c_str() );
+
+	job->blocked = job->tooLarge = false;
+	job->result.headers.clear();
+	job->result.body.clear();
+
+	bool finished = true;
+	CURLcode code = CURLE_FAILED_INIT;
+	if ( curl_multi_add_handle( multi, curl ) == CURLM_OK )
+	{
+		int running = 1;
+		while ( running )
+		{
+			if ( curl_multi_perform( multi, &running ) != CURLM_OK )
+				break;
+			if ( !running )
+			{
+				int left = 0;
+				while ( CURLMsg *message = curl_multi_info_read( multi, &left ) )
+				{
+					if ( message->msg == CURLMSG_DONE )
+						code = message->data.result;
+				}
+				break;
+			}
+			if ( job->cancel )
+				job->result.error = "cancelled";
+			else if ( Now() >= deadline )
+				job->result.error = "timed out";
+			if ( !job->result.error.empty() )
+				break;
+			// short, so that a cancelled request does not hold up the game
+			curl_multi_poll( multi, NULL, 0, 20, NULL );
+		}
+	}
+
+	if ( !job->result.error.empty() )
+		;
+	else if ( job->tooLarge )
+		job->result.error = "the answer is too large";
+	else if ( code != CURLE_OK )
+		job->result.error = job->blocked ? std::string( "the address is not a public one" ) : ErrorText( code );
+	else
+	{
+		long status = 0;
+		char *location = NULL;
+		curl_easy_getinfo( curl, CURLINFO_RESPONSE_CODE, &status );
+		curl_easy_getinfo( curl, CURLINFO_REDIRECT_URL, &location );
+		if ( ( status == 301 || status == 302 || status == 303 || status == 307 || status == 308 ) && location && *location )
+		{
+			// as browsers do
+			if ( status == 303 ? method != "HEAD" : ( status != 307 && status != 308 && method == "POST" ) )
+			{
+				method = "GET";
+				body.clear();
+			}
+			if ( curl_url_set( url, CURLUPART_URL, location, CURLU_NON_SUPPORT_SCHEME ) == CURLUE_OK )
+				finished = false;
+			else
+				job->result.error = "not an http or https address";
+		}
+		else
+		{
+			job->result.ok = true;
+			job->result.code = (int)status;
+		}
+	}
+	if ( !job->result.ok )
+	{
+		job->result.body.clear();
+		job->result.headers.clear();
+	}
+
+	curl_multi_remove_handle( multi, curl );
+	curl_easy_cleanup( curl );
+	curl_slist_free_all( headers );
+	return finished;
+}
+
+static void *Run( void *parameter )
+{
+	Job *job = (Job *)parameter;
+	// a server that hangs up must not end the game
+	sigset_t pipe;
+	sigemptyset( &pipe );
+	sigaddset( &pipe, SIGPIPE );
+	pthread_sigmask( SIG_BLOCK, &pipe, NULL );
+
+	long long deadline = Now() + (long long)job->request.timeoutSeconds * 1000;
+	CURLM *multi = curl_multi_init();
+	CURLU *url = curl_url();
+	if ( !multi || !url )
+		job->result.error = "the request failed";
+	else if ( curl_url_set( url, CURLUPART_URL, job->request.url.c_str(), CURLU_NON_SUPPORT_SCHEME | CURLU_URLENCODE ) != CURLUE_OK )
+		job->result.error = "not an http or https address";
+	else
+	{
+		std::string method = job->request.method, body = job->request.body, origin = Origin( url );
+		for ( int redirects = 0; !Hop( job, multi, url, origin, method, body, deadline ); redirects++ )
+		{
+			if ( redirects >= SB_HTTP_MAX_REDIRECTS )
+			{
+				job->result.error = "too many redirects";
+				break;
+			}
+		}
+	}
+	curl_url_cleanup( url );
+	if ( multi )
+		curl_multi_cleanup( multi );
+	job->finished = true;
+	return NULL;
+}
+
+//-----------------------------------------------------------------------------
+// The queue, used by the main thread only
+//-----------------------------------------------------------------------------
+static std::vector< Job * > s_Running;
+static std::deque< Job * > s_Waiting;
+
+static void Free( Job *job )
+{
+	if ( job->started )
+		pthread_join( job->thread, NULL );
+	delete job;
+}
+
+static void StartWaiting()
+{
+	while ( (int)s_Running.size() < SB_HTTP_MAX_RUNNING && !s_Waiting.empty() )
+	{
+		Job *job = s_Waiting.front();
+		s_Waiting.pop_front();
+		job->started = pthread_create( &job->thread, NULL, Run, job ) == 0;
+		if ( !job->started )
+		{
+			job->result.error = "no thread for the request";
+			job->finished = true;
+		}
+		s_Running.push_back( job );
+	}
+}
+
 bool SB_HttpQueue( const SBHttpRequest &request, SBHttpDone done, SBHttpDrop drop, void *pContext, std::string &error )
 {
-	error = "HTTP is only there on Windows";
-	return false;
+	SB_HttpSettings();
+	if ( !s_pEnabled || !s_pEnabled->GetBool() )
+	{
+		error = "HTTP is turned off (sb_http 0)";
+		return false;
+	}
+	if ( (int)s_Waiting.size() >= SB_HTTP_MAX_WAITING )
+	{
+		error = "too many requests are waiting";
+		return false;
+	}
+	// not thread safe in older versions of curl, so here on the main thread
+	static bool s_bReady = curl_global_init( CURL_GLOBAL_DEFAULT ) == CURLE_OK;
+	if ( !s_bReady )
+	{
+		error = "libcurl could not start";
+		return false;
+	}
+	Job *job = new Job;
+	job->request = request;
+	job->result.ok = false;
+	job->result.code = 0;
+	job->done = done;
+	job->drop = drop;
+	job->context = pContext;
+	job->allowLocal = s_pAllowLocal->GetBool();
+	job->started = false;
+	job->cancel = false;
+	job->finished = false;
+	job->blocked = job->tooLarge = false;
+	s_Waiting.push_back( job );
+	StartWaiting();
+	return true;
 }
-void SB_HttpFrame() {}
-void SB_HttpCancelAll() {}
+
+void SB_HttpFrame()
+{
+	// one at a time: a callback may queue requests or end the level
+	for ( size_t i = 0; i < s_Running.size(); i++ )
+	{
+		Job *job = s_Running[i];
+		if ( !job->finished )
+			continue;
+		s_Running.erase( s_Running.begin() + i );
+		job->done( job->result, job->context );
+		Free( job );
+		break;
+	}
+	StartWaiting();
+}
+
+void SB_HttpCancelAll()
+{
+	std::vector< Job * > jobs( s_Running );
+	jobs.insert( jobs.end(), s_Waiting.begin(), s_Waiting.end() );
+	s_Running.clear();
+	s_Waiting.clear();
+	for ( size_t i = 0; i < jobs.size(); i++ )
+		jobs[i]->cancel = true;
+	for ( size_t i = 0; i < jobs.size(); i++ )
+	{
+		SBHttpDrop drop = jobs[i]->drop;
+		void *context = jobs[i]->context;
+		Free( jobs[i] );
+		if ( drop )
+			drop( context );
+	}
+}
 
 #endif // _WIN32

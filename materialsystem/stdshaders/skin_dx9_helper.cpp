@@ -23,7 +23,7 @@
 
 static ConVar mat_fullbright( "mat_fullbright", "0", FCVAR_CHEAT );
 static ConVar r_lightwarpidentity( "r_lightwarpidentity", "0", FCVAR_CHEAT );
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 static ConVar r_rimlight( "r_rimlight", "1", FCVAR_NONE );
 #else
 static ConVar r_rimlight( "r_rimlight", "1", FCVAR_CHEAT );
@@ -273,7 +273,7 @@ void DrawSkin_DX9_Internal( CBaseVSShader *pShader, IMaterialVar** params, IShad
 	bool bBlendTintByBaseAlpha = IsBoolSet( info.m_nBlendTintByBaseAlpha, params ) && !bHasSelfIllum;	// Pixel shader can't do both BLENDTINTBYBASEALPHA and SELFILLUM, so let selfillum win
 
 	float flTintReplacementAmount = GetFloatParam( info.m_nTintReplacesBaseColor, params );
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 
 	float flPhongExponentFactor =  ( info.m_nPhongExponentFactor != -1 ) ? GetFloatParam( info.m_nPhongExponentFactor, params ) : 0.0f;
 	const bool bHasPhongExponentFactor = flPhongExponentFactor != 0.0f;
@@ -685,7 +685,7 @@ void DrawSkin_DX9_Internal( CBaseVSShader *pShader, IMaterialVar** params, IShad
 			SET_DYNAMIC_PIXEL_SHADER_COMBO( WRITE_DEPTH_TO_DESTALPHA, bWriteDepthToAlpha );
 			SET_DYNAMIC_PIXEL_SHADER_COMBO( PIXELFOGTYPE, pShaderAPI->GetPixelFogCombo() );
 			SET_DYNAMIC_PIXEL_SHADER_COMBO( FLASHLIGHTSHADOWS, bFlashlightShadows );
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 			SET_DYNAMIC_PIXEL_SHADER_COMBO( PHONG_USE_EXPONENT_FACTOR, bHasPhongExponentFactor );
 #endif
 			SET_DYNAMIC_PIXEL_SHADER( skin_ps20b );
@@ -709,7 +709,7 @@ void DrawSkin_DX9_Internal( CBaseVSShader *pShader, IMaterialVar** params, IShad
 			SET_DYNAMIC_PIXEL_SHADER_COMBO( WRITE_DEPTH_TO_DESTALPHA, bWriteDepthToAlpha );
 			SET_DYNAMIC_PIXEL_SHADER_COMBO( PIXELFOGTYPE, pShaderAPI->GetPixelFogCombo() );
 			SET_DYNAMIC_PIXEL_SHADER_COMBO( FLASHLIGHTSHADOWS, bFlashlightShadows );
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 			SET_DYNAMIC_PIXEL_SHADER_COMBO( PHONG_USE_EXPONENT_FACTOR, bHasPhongExponentFactor );
 #endif
 			SET_DYNAMIC_PIXEL_SHADER( skin_ps30 );
@@ -821,7 +821,7 @@ void DrawSkin_DX9_Internal( CBaseVSShader *pShader, IMaterialVar** params, IShad
 		float vSpecularTint[4] = {1, 1, 1, 4};
 		pShaderAPI->GetWorldSpaceCameraPosition( vEyePos_SpecExponent );
 
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 		// If we have a phong exponent factor, then use that as a multiplier against the texture.
 		if ( bHasPhongExponentFactor )
 #else
@@ -830,7 +830,7 @@ void DrawSkin_DX9_Internal( CBaseVSShader *pShader, IMaterialVar** params, IShad
 		if ( (info.m_nPhongExponent != -1) && params[info.m_nPhongExponent]->IsDefined() )
 #endif
 		{
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 			vEyePos_SpecExponent[3] = flPhongExponentFactor;
 		}
 		else
@@ -843,7 +843,7 @@ void DrawSkin_DX9_Internal( CBaseVSShader *pShader, IMaterialVar** params, IShad
 			if ( fValue > 0.f )
 #endif
 			{
-#ifdef __MINGW32__
+#ifdef STEAM_SHADER_LAYOUT
 				float fValue = params[info.m_nPhongExponent]->GetFloatValue();
 				if ( fValue > 0.f )
 				{

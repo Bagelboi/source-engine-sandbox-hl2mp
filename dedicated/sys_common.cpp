@@ -288,13 +288,12 @@ const char *UTIL_GetBaseDir( void )
 	if ( pExeDir )
 	{
 		strcpy( basedir, pExeDir );
-                int dirlen = strlen( basedir );
-                if ( basedir[ dirlen - 3 ] == 'b' &&
-                     basedir[ dirlen - 2 ] == 'i' &&
-                     basedir[ dirlen - 1 ] == 'n' )
-                {
-                        basedir[ dirlen - 4 ] = 0;
-                }
+		// the folder above ENGINE_BIN_DIR
+		int dirlen = strlen( basedir ), binlen = strlen( ENGINE_BIN_DIR );
+		if ( dirlen > binlen && !strcmp( basedir + dirlen - binlen, ENGINE_BIN_DIR ) )
+		{
+			basedir[ dirlen - binlen - 1 ] = 0;
+		}
 	}
 
 	return basedir;

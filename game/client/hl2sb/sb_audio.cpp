@@ -31,6 +31,11 @@
 
 #ifdef _WIN32
 #include "winlite.h"
+#else
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -88,7 +93,8 @@ static bool PlainFolder( const char *path )
 	DWORD attributes = GetFileAttributesA( path );
 	return attributes != INVALID_FILE_ATTRIBUTES && ( attributes & FILE_ATTRIBUTE_DIRECTORY ) && !( attributes & FILE_ATTRIBUTE_REPARSE_POINT );
 #else
-	return false;
+	struct stat info;
+	return lstat( path, &info ) == 0 && S_ISDIR( info.st_mode );
 #endif
 }
 
@@ -98,6 +104,8 @@ static bool MakeFolder( char *path, const char *name )
 	V_strncat( path, name, MAX_PATH );
 #ifdef _WIN32
 	CreateDirectoryA( path, NULL );
+#else
+	mkdir( path, 0755 );
 #endif
 	return PlainFolder( path );
 }
@@ -135,6 +143,21 @@ static void DeleteFiles()
 		DeleteFileA( file );
 	} while ( FindNextFileA( search, &found ) );
 	FindClose( search );
+#else
+	char folder[MAX_PATH];
+	V_snprintf( folder, sizeof( folder ), "%s/sound/sbaudio", s_Root );
+	if ( !s_Root[0] || !PlainFolder( folder ) )
+		return;
+	DIR *search = opendir( folder );
+	if ( !search )
+		return;
+	while ( dirent *found = readdir( search ) )
+	{
+		struct stat info;
+		if ( OurName( found->d_name ) && fstatat( dirfd( search ), found->d_name, &info, AT_SYMLINK_NOFOLLOW ) == 0 && S_ISREG( info.st_mode ) )
+			unlinkat( dirfd( search ), found->d_name, 0 );
+	}
+	closedir( search );
 #endif
 }
 

@@ -148,12 +148,13 @@ def build(bld):
 		'vshtmp9'
 	] + bld.env.INCLUDES_SDL2
 
-	if bld.env.DEST_OS == 'win32' and bld.env.COMPILER_CC != 'msvc':
+	defines = []
+
+	if bld.env.DEST_OS == 'linux' or ( bld.env.DEST_OS == 'win32' and bld.env.COMPILER_CC != 'msvc' ):
 		# VertexLit/Unlit/Skin combo headers matching the compiled shaders in current
 		# Steam content (the layout before commit a26270cb). Must come before fxctmp9.
 		includes.insert(includes.index('fxctmp9'), 'fxctmp9_mingw')
-
-	defines = []
+		defines += ['STEAM_SHADER_LAYOUT']
 
 	libs = ['tier0','shaderlib','tier1','mathlib']
 

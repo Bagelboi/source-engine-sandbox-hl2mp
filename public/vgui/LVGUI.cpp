@@ -10,7 +10,7 @@
 #include "cbase.h"
 #include "lua.hpp"
 #include "luasrclib.h"
-#include "lvgui.h"
+#include "LVGUI.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

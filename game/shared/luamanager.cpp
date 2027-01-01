@@ -458,7 +458,9 @@ void luasrc_setmodulepaths(lua_State *L) {
     LUA_PATH_MODULES "\\?.so",
 #endif
 	luaL_checkstring(L, -1) );
+#ifdef _WIN32  // elsewhere case matters, also in the folders above the game
   Q_strlower( lookupCPath );
+#endif
   Q_FixSlashes( lookupCPath );
   lua_pop(L, 1);  /* pop result */
   lua_pushstring(L, lookupCPath);
@@ -476,7 +478,9 @@ void luasrc_setmodulepaths(lua_State *L) {
   //MAX_PATH + package.path:len();
   char lookupPath[MAX_PATH+197];
   Q_snprintf( lookupPath, sizeof( lookupPath ), "%s\\%s;%s", gamePath, LUA_PATH_MODULES "\\?.lua", luaL_checkstring(L, -1) );
+#ifdef _WIN32  // elsewhere case matters, also in the folders above the game
   Q_strlower( lookupPath );
+#endif
   Q_FixSlashes( lookupPath );
   lua_pop(L, 1);  /* pop result */
   lua_pushstring(L, lookupPath);
@@ -617,6 +621,13 @@ LUA_API int luasrc_dostring (lua_State *L, const char *string) {
 }
 
 LUA_API int luasrc_dofile (lua_State *L, const char *filename) {
+#ifndef _WIN32
+  // scripts and the code above write Windows paths
+  char fixed[ 1024 ];
+  Q_strncpy( fixed, filename, sizeof( fixed ) );
+  Q_FixSlashes( fixed );
+  filename = fixed;
+#endif
   luasrc_log(L, "run %s", filename);
   int iError = luaL_loadfile(L, filename);
   if (iError == 0)

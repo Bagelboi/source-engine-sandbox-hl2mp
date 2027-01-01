@@ -1,6 +1,6 @@
 //===========================================================================//
 //
-// Purpose: HTTP for scripts, over WinHTTP on worker threads. Requests reach
+// Purpose: HTTP for scripts, over WinHTTP (elsewhere libcurl) on worker threads. Requests reach
 //          public addresses only. Finished requests are handed back on the main
 //          thread, once a frame.
 //

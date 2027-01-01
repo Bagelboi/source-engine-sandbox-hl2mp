@@ -61,7 +61,7 @@ static bool init_tinfo_functions()
 	if ( !s_ncurses_handle )
 	{
 		// Long time ago, ncurses was two libraries. So if libtinfo fails, try libncurses.
-		static const char *names[] = { "libtinfo.so.5", "libncurses.so.5" };
+		static const char *names[] = { "libtinfo.so.6", "libncurses.so.6", "libtinfo.so.5", "libncurses.so.5" };
 
 		for ( int i = 0; !s_ncurses_handle && ( i < ARRAYSIZE( names ) ); i++ )
 		{
@@ -93,8 +93,8 @@ static bool init_tinfo_functions()
 
 		if ( !s_ncurses_handle )
 		{
-			fprintf( stderr, "\nWARNING: Failed to load 32-bit libtinfo.so.5 or libncurses.so.5.\n"
-							 "  Please install (lib32tinfo5 / ncurses-libs.i686 / equivalent) to enable readline.\n\n");
+			fprintf( stderr, "\nWARNING: Failed to load libtinfo or libncurses (version 6 or 5).\n"
+							 "  Please install ncurses-libs (or the equivalent) to enable readline.\n\n");
 		}
 	}
 

@@ -18,6 +18,19 @@ interview; the others go on, and it ends when none are left.
 4. To answer by voice: in the game console `bind v +gj_talk`, hold V while you speak, release to send.
 5. Spawn at least two interviewers, a chair or three, then `gj_menu` and Start.
 
+### On Linux
+
+Everything here works there too. Where this page names a Windows file, use:
+
+| Windows | Linux |
+|---|---|
+| `sb_extras.dll`, `install_content.ps1` | `sb_extras.so`, `install_content.py <game folder>` |
+| the Windows voices (setting `windows`) | the voices of eSpeak NG, under the same setting. Install the `espeak-ng` package |
+| `bridge/start_bridge.cmd`, `bridge_config.json` | `bridge/start_bridge.sh`, `bridge_config.linux.json` |
+| `whisper/start_whisper.example.cmd` | `whisper/start_whisper.example.sh` |
+| `%USERPROFILE%\garrys_job_venv\Scripts\python` | `$HOME/garrys_job_venv/bin/python` |
+| `%USERPROFILE%\piper\piper.exe` | `$HOME/piper/piper`, from `piper_linux_x86_64.tar.gz` |
+
 ## Your answers: speech to text
 
 Pick **Your speech** in the menu (or `speech_to_text.backend` in `lua/game/shared/gj_config.lua`). While the

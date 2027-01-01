@@ -16,5 +16,7 @@ T.ok("cleared", "ClearFlex lets go", function()
   return true
 end)
 SB.Cleanup()
+-- not in the records: it would stand in the way of the tests that follow
+UTIL.Remove(FACE.figure)
 FACE = nil
 T.done("face_after")
